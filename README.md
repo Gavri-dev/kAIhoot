@@ -10,7 +10,7 @@
 
 **The most complete Kahoot AI assistant - supports every question type, including ones no other tool can handle.**
 
-[![Version](https://img.shields.io/badge/Version-3.5.0-blueviolet?style=for-the-badge)](https://github.com/Gavri-dev/kAIhoot/releases)
+[![Version](https://img.shields.io/badge/Version-3.6.0-blueviolet?style=for-the-badge)](https://github.com/Gavri-dev/kAIhoot/releases)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest_V3-blue?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![OpenAI](https://img.shields.io/badge/Powered_by-OpenAI-412991?style=for-the-badge&logo=openai&logoColor=white)](https://platform.openai.com/api-keys)

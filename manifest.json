@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "3.5.0",
+  "version": "3.6.0",
   "name": "kAIhoot",
   "icons": {
     "16": "icons/icon16.png",
@@ -9,7 +9,7 @@
   },
   "action": {
     "default_popup": "pages/popup.html",
-    "default_title": "kAIhoot v3.5.0"
+    "default_title": "kAIhoot v3.6.0"
   },
   "commands": {
     "manual-answer": {
