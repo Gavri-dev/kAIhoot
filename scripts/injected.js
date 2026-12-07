@@ -187,8 +187,8 @@
         ...(isSlider && sliderConfig ? { sliderConfig } : {})
       };
 
+      if (question.questionIndex !== window.kahootQuestionIndex) pendingAcks.clear();
       window.kahootQuestionIndex = question.questionIndex;
-      pendingAcks.clear();
       window.dispatchEvent(new CustomEvent('kahootQuestionParsed', { detail: question }));
     } catch (e) { console.debug(TAG, 'Question parse error:', e.message); }
   }
@@ -567,10 +567,12 @@
   }
 
   // Same tile-order logic as the shared helper, duplicated here because the page context is not a module.
-  // Strict pass first (keeps punctuation-only tiles); then a loose pass that ignores
-  // separators the model adds between tiles ("A → B", "A，B", "A / B").
+  // Strict pass first: only whitespace is ignored, so every tile keeps its text, even one
+  // made of hyphens or symbols, and an answer rebuilt from the tiles always maps back.
+  // Then a loose pass that also ignores hyphens, punctuation and the separators a model
+  // adds between tiles ("A → B", "A，B", "A / B"); it gives up rather than drop a tile.
   function computeTileOrder(answer, tiles) {
-    return tileOrderWith(answer, tiles, s => s.toLowerCase().replace(/[\s\-]/g, ''))
+    return tileOrderWith(answer, tiles, s => s.toLowerCase().replace(/\s/g, ''))
       || tileOrderWith(answer, tiles, s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
   }
 

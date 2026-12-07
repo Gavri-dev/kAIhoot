@@ -268,6 +268,28 @@ assert.ok(tileOrderStart >= 0 && tileOrderEnd > tileOrderStart, 'computeTileOrde
 // Test-only: injected.js is a classic page script and cannot be imported, so its copy is evaluated here.
 const injectedTileOrder = new Function(`${injectedSource.slice(tileOrderStart, tileOrderEnd)}\nreturn computeTileOrder;`)();
 
+// An answer rebuilt from the tiles (what answerJumbleQuestion returns) must map back
+// to the full order whatever the tiles are made of. All three copies, exact orders.
+test('computeTileOrder maps a rebuilt answer back even with hyphen-only or symbol-only tiles', () => {
+  const cases = [
+    ['- 5', ['-', '5'], [0, 1]],
+    ['-5', ['-', '5'], [0, 1]],
+    ['x - y = 3', ['=', 'x', '3', '-', 'y'], [1, 3, 4, 0, 2]],
+    ['— – -', ['-', '—', '–'], [1, 2, 0]],
+    ['new - york', ['york', '-', 'new'], [2, 1, 0]],
+    // hyphens the tiles do not have are still tolerated (loose pass)
+    ['new-york', ['york', 'new'], [1, 0]]
+  ];
+  for (const [answer, tiles, expected] of cases) {
+    for (const [name, fn] of [['core', computeTileOrder], ['content-matching', contentMatching.computeTileOrder], ['injected', injectedTileOrder]]) {
+      assert.deepEqual(fn(answer, tiles), expected, `${name}: ${JSON.stringify(answer)}`);
+    }
+    // any order of these tiles, rebuilt the way answerJumbleQuestion does it, round-trips
+    const reversed = tiles.map((_, i) => tiles.length - 1 - i);
+    assert.deepEqual(computeTileOrder(reversed.map(i => tiles[i]).join(' '), tiles), reversed, `round trip: ${JSON.stringify(tiles)}`);
+  }
+});
+
 test('the three computeTileOrder copies agree', () => {
   const cases = [
     [[SENTENCE_TILES[1], SENTENCE_TILES[3], SENTENCE_TILES[0], SENTENCE_TILES[2]].join(' → '), SENTENCE_TILES],
@@ -276,8 +298,7 @@ test('the three computeTileOrder copies agree', () => {
     ['newyork', ['new', '', 'york']],
     ['c ? x', ['x', '?', 'c']],
     ['c → x', ['x', '?', 'c']],
-    ['xyz', ['a', 'b', 'c']],
-    ['-5', ['-', '5']]
+    ['xyz', ['a', 'b', 'c']]
   ];
   for (const [answer, tiles] of cases) {
     const expected = computeTileOrder(answer, tiles);
@@ -337,6 +358,14 @@ test('answerJumbleQuestion asks for numbers and rebuilds the answer from the til
   assert.deepEqual(computeTileOrder(answer, SENTENCE_TILES), [1, 3, 0, 2]);
   // The page and the WebSocket list the same tiles in different orders.
   assert.deepEqual(computeTileOrder(answer, [...SENTENCE_TILES].reverse()), [2, 0, 3, 1]);
+});
+
+test('answerJumbleQuestion: an order over symbol tiles maps back to that same order', async () => {
+  const tiles = ['=', 'x', '3', '-', 'y'];
+  stubOpenAI('2,4,5,1,3');
+  const answer = await answerJumbleQuestion('排出算式', tiles);
+  assert.equal(answer, 'x - y = 3');
+  assert.deepEqual(computeTileOrder(answer, tiles), [1, 3, 4, 0, 2]);
 });
 
 test('answerJumbleQuestion accepts a reply that echoes the tile texts instead of numbers', async () => {

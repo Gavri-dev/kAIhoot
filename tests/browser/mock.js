@@ -6,13 +6,14 @@
   const mock = window.mock = {
     opts: {
       ack: true,               // server acknowledges answer packets
+      ackDelayMs: 5,           // ...this long after receiving them
       reject: false,           // ...with successful:false
       ignoreClicks: false,     // page handlers do nothing (a click that "did not take")
       toggleDelayMs: 60,       // multi-select: selection state lands this long after the click
       readableSelection: true, // multi-select: buttons expose aria-pressed
       submitNeverEnables: false
     },
-    settings: { highlightOption: true, autoClickOption: true, answerDelay: 0, silentMode: false },
+    settings: { highlightOption: true, autoClickOption: true, pinHighlightOption: true, pinAutoClickOption: false, answerDelay: 0, silentMode: false },
     server: [],   // every answer packet the server received, in wire order; from: 'packet' (forged) | 'page'
     clicks: [],   // answer buttons / tiles the page's own handlers saw
     submits: [],  // what the page submitted each time its submit handler ran
@@ -33,7 +34,7 @@
       for (const item of [].concat(JSON.parse(data))) {
         if (item.channel !== '/service/controller') continue;
         mock.server.push({ from: pageIsSending ? 'page' : 'packet', ...JSON.parse(item.data.content) });
-        if (mock.opts.ack) setTimeout(() => this.push({ ext: { timetrack: Date.now() }, channel: '/service/controller', id: item.id, successful: !mock.opts.reject }), 5);
+        if (mock.opts.ack) setTimeout(() => this.push({ ext: { timetrack: Date.now() }, channel: '/service/controller', id: item.id, successful: !mock.opts.reject }), mock.opts.ackDelayMs);
       }
     }
     push(item) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify([item]) })); }
@@ -67,7 +68,9 @@
   // What autoresponder.js would send back for the latest (or a given) question.
   mock.answer = (answer, question = mock.asked.at(-1)) => {
     const s = mock.settings;
-    const options = { highlight: s.highlightOption !== false, autoClick: s.autoClickOption !== false, answerDelay: s.answerDelay ?? 0, silentMode: !!s.silentMode };
+    // Pin has its own two settings, off by default for auto-click (as in autoresponder.js).
+    const pin = answer.coords != null;
+    const options = { highlight: (pin ? s.pinHighlightOption : s.highlightOption) !== false, autoClick: pin ? !!s.pinAutoClickOption : s.autoClickOption !== false, answerDelay: s.answerDelay ?? 0, silentMode: !!s.silentMode };
     const action = answer.answerWord != null ? 'reorderJumble' : answer.value != null ? 'setSlider' : answer.answer != null ? 'typeOpenEnded' : answer.coords ? 'placePin' : 'highlightAnswer';
     return mock.deliver({ action, ...answer, options, elapsed: '1ms', qid: question?.qid });
   };
@@ -75,7 +78,8 @@
   mock.chip = () => document.getElementById('kaihoot-status-main')?.textContent ?? null;
 
   // --- the Kahoot client --------------------------------------------------
-  let socket = null, clientMsgId = 1, qIndex = -1, pageIsSending = false;
+  let socket = null, clientMsgId = 1, qIndex = -1, pageIsSending = false, lastQuestionMessage = null;
+  mock.repeatQuestion = () => mock.ws.push(lastQuestionMessage); // the server sends the same question again
   const root = () => document.getElementById('root');
 
   function el(tag, attrs = {}, ...children) {
@@ -115,13 +119,15 @@
     mock.ws.push({ channel: '/service/player', data: { gameid: '123456', type: 'loginResponse' } });
   };
 
-  // q: { type, title, choices, wsChoices?, domOrder?, reactPath?, range? }
-  mock.question = (q, { renderAfterMs = 0, enableAfterMs = 0, preselect = [] } = {}) => {
+  // q: { type, title, choices, wsChoices?, domOrder?, reactPath?, range? }; loadingBar: show the countdown bar
+  mock.question = (q, { renderAfterMs = 0, enableAfterMs = 0, preselect = [], loadingBar = false } = {}) => {
     const myIndex = ++qIndex;
     mock.state = 'question';
     mock.shown = null;
     root().replaceChildren(el('h1', { 'data-functional-selector': 'block-title' }, q.title));
-    mock.ws.push({ channel: '/service/player', data: { gameid: '123456', id: 2, type: 'message', content: JSON.stringify({
+    // The real page shows a countdown bar first; content.js reads its duration.
+    if (loadingBar) root().append(el('div', { 'data-functional-selector': 'loading-bar-progress', style: '--animation-duration:1;--animation-delay:0' }));
+    mock.ws.push(lastQuestionMessage = { channel: '/service/player', data: { gameid: '123456', id: 2, type: 'message', content: JSON.stringify({
       type: q.type, title: q.title, questionIndex: myIndex,
       choices: (q.wsChoices || q.choices || []).map(c => (typeof c === 'string' ? { answer: c } : c)),
       ...(q.range ? { range: q.range } : {}),
@@ -131,6 +137,7 @@
   };
 
   function render(q, enableAfterMs, preselect) {
+    root().querySelector('[data-functional-selector="loading-bar-progress"]')?.remove();
     const form = el('form');
     form.addEventListener('submit', e => e.preventDefault());
     root().append(form);

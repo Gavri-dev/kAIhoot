@@ -1076,6 +1076,7 @@ async function solveJumbleFromDOM(answerWord, options) {
   };
 
   const textEls = await pollForJumbleTextEls();
+  if (myNonce !== submitNonce) return;
   if (textEls.length === 0) { giveUp('Jumble tiles not found', false); return; }
 
   const labels = textEls.map(el => el.textContent?.trim() || '');
@@ -1095,7 +1096,7 @@ async function solveJumbleFromDOM(answerWord, options) {
   afterDelay(options, () => {
     clickJumbleTilesSequence(textEls, order, () => {
       setTimeout(() => { clickSubmitButton('jumble', 0, myNonce); reportSubmission(answerWord, myNonce); }, 500);
-    });
+    }, 0, myNonce);
   }, myNonce);
 }
 
@@ -1241,7 +1242,8 @@ function highlightSliderMarker(targetValue) {
 }
 
 // Click the jumble tiles in sequence when we have to fall back to DOM interaction.
-function clickJumbleTilesSequence(textEls, order, onComplete, idx = 0) {
+function clickJumbleTilesSequence(textEls, order, onComplete, idx = 0, nonce = submitNonce) {
+  if (nonce !== submitNonce) return; // the question changed: these tiles are not ours any more
   if (idx >= order.length) {
     log('All jumble tiles clicked');
     if (onComplete) onComplete();
@@ -1262,7 +1264,7 @@ function clickJumbleTilesSequence(textEls, order, onComplete, idx = 0) {
     currentTextEl = textEls[order[idx]];
     if (!currentTextEl?.isConnected) {
       warn(`Tile "${targetLabel}" gone, skipping`);
-      clickJumbleTilesSequence(textEls, order, onComplete, idx + 1);
+      clickJumbleTilesSequence(textEls, order, onComplete, idx + 1, nonce);
       return;
     }
   }
@@ -1284,13 +1286,14 @@ function clickJumbleTilesSequence(textEls, order, onComplete, idx = 0) {
   }
 
   setTimeout(() => {
+    if (nonce !== submitNonce) return;
     for (const t of targets) {
       t.dispatchEvent(new PointerEvent('pointerup', { ...evtBase, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
       t.dispatchEvent(new MouseEvent('mouseup', evtBase));
       t.dispatchEvent(new MouseEvent('click', evtBase));
       t.click();
     }
-    setTimeout(() => clickJumbleTilesSequence(textEls, order, onComplete, idx + 1), 500);
+    setTimeout(() => clickJumbleTilesSequence(textEls, order, onComplete, idx + 1, nonce), 500);
   }, 80);
 }
 

@@ -200,6 +200,15 @@ for (const [name, configure, chip, sent, clicked] of [
   }, configure);
 }
 
+add('status', 'server repeats the question before the ack arrives: the ack still counts', async (t, m) => {
+  await ask(m, TF, { answers: ['錯誤'] });
+  await until(() => forged(m).length === 1, 3000);
+  m.repeatQuestion();
+  await settle(m);
+  t.check('exactly one forged packet', forged(m).length === 1, m.server);
+  t.check('chip: Answered ✅ (page not updated)', m.chip() === 'kAIhoot: Answered ✅ (page not updated)', m.chip());
+}, m => { m.opts.ignoreClicks = true; m.opts.ackDelayMs = 600; });
+
 // --- multi-select -------------------------------------------------------------
 const MULTI = { type: 'multiple_select_quiz', title: '下列哪些是 SCL 解碼的步驟？（複選）', choices: ['資訊 bit 讓每條路徑分成兩個候選', '把所有 frozen bit 重新估計', '計算各候選的 likelihood', '對 channel 重新取樣', '保留 list 大小允許的最佳候選'] };
 
@@ -278,6 +287,25 @@ add('jumble', 'letter tiles', async (t, m) => {
   expectJumble(t, m, [1, 3, 0, 2]);
 });
 
+add('jumble', 'hyphen-only and symbol-only tiles', async (t, m) => {
+  const tiles = ['=', 'x', '3', '-', 'y'];
+  await ask(m, { type: 'jumble', title: '排出算式', choices: tiles, domOrder: [4, 3, 2, 1, 0] }, { answerWord: 'x - y = 3' });
+  await settle(m);
+  expectJumble(t, m, [1, 3, 4, 0, 2]);
+});
+
+add('jumble', 'next question starts while tiles are being clicked: the new tiles are left alone', async (t, m) => {
+  await ask(m, JUMBLE, { answerWord: STEP_ORDER.map(i => STEPS[i]).join(' ') });
+  await until(() => m.clicks.length >= 1, 8000);
+  m.question({ ...JUMBLE, title: '下一題：同樣的 tiles' }, { loadingBar: true });   // same tile labels, so a stale click would find them
+  await sleep(300);                                          // let a click already in flight land
+  const clicks = m.clicks.length, sent = m.server.length;
+  await sleep(4000);
+  t.check('the old question got its packet', same(forged(m).map(p => [p.choice, p.questionIndex]), [[STEP_ORDER, 0]]), forged(m));
+  t.check('no tile of the new question was clicked', m.clicks.length === clicks, { before: clicks, after: m.clicks.length });
+  t.check('nothing was submitted on the new question', m.submits.length === 0 && m.server.length === sent && m.state === 'question', { submits: m.submits, server: m.server, state: m.state });
+});
+
 add('jumble', 'tiles never show up in the page: packet only, chip does not claim the page', async (t, m) => {
   await ask(m, JUMBLE, { answerWord: STEP_ORDER.map(i => STEPS[i]).join(' ') }, { renderAfterMs: 60000 });
   await settle(m);
@@ -340,10 +368,18 @@ function expectPin(t, m, x, y, tolerance) {
   t.check('chip: Answered ✅', m.chip() === 'kAIhoot: Answered ✅', m.chip());
 }
 
-add('pin', 'pin is placed, sent, and mirrored', async (t, m) => {
+add('pin', 'pin auto-click on: pin is placed, sent, and mirrored', async (t, m) => {
   await ask(m, PIN, { coords: { x: 75, y: 30 } });
   await settle(m);
   expectPin(t, m, 0.75, 0.30, 0.01);
+}, m => { m.settings.pinAutoClickOption = true; });
+
+add('pin', 'default settings (pin auto-click off): nothing is submitted', async (t, m) => {
+  await ask(m, PIN, { coords: { x: 75, y: 30 } });
+  await sleep(3000);
+  t.check('server received no answer packet', m.server.length === 0, m.server);
+  t.check('page Submit never ran', m.submits.length === 0 && m.state === 'question', { submits: m.submits, state: m.state });
+  t.check('the pin was suggested, not submitted', m.chip() === 'kAIhoot: Pin here 📍', m.chip());
 });
 
 // --- real model (run.mjs --real-model) ---------------------------------------------

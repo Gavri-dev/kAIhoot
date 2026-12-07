@@ -103,13 +103,15 @@
     return Math.round(fuzzyScore(a, b) * 100);
   }
 
-  // Strict pass first (keeps punctuation-only tiles); then a loose pass that ignores
-  // separators the model adds between tiles ("A → B", "A，B", "A / B"). Keep in sync with core/matching.js.
+  // Strict pass first: only whitespace is ignored, so every tile keeps its text, even one
+  // made of hyphens or symbols, and an answer rebuilt from the tiles always maps back.
+  // Then a loose pass that also ignores hyphens, punctuation and the separators a model
+  // adds between tiles ("A → B", "A，B", "A / B"); it gives up rather than drop a tile. Keep in sync with core/matching.js.
   function computeTileOrder(answer, tiles) {
     return tileOrderWith(answer, tiles, TILE_NORM_STRICT) || tileOrderWith(answer, tiles, TILE_NORM_LOOSE);
   }
 
-  const TILE_NORM_STRICT = s => s.toLowerCase().replace(/[\s\-]/g, '');
+  const TILE_NORM_STRICT = s => s.toLowerCase().replace(/\s/g, '');
   const TILE_NORM_LOOSE = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
   function tileOrderWith(answer, tiles, norm) {
