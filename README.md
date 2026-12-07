@@ -216,6 +216,9 @@ Standard quiz (4-choice), true/false, multi-select (2-4 correct), pin-it with wo
 
 Built by [@Gavri-dev](https://github.com/Gavri-dev). Originally based on [QuizGPT](https://github.com/im23b-busere/QuizGPT) by [@im23b-busere](https://github.com/im23b-busere) (MIT License). Extended with full question type coverage, vision AI, React DOM manipulation, WS-first submission, and a lot of speed/robustness work.
 
+## Contributors
+- [@swear01](https://github.com/swear01) — reliability & auto-answer fixes and tests that shaped v3.6.0 (jumble ordering, stale-answer handling, honest submission status, multi-select accuracy, CJK support · [#2](https://github.com/Gavri-dev/kAIhoot/pull/2)).
+
 ## ⚠️ Disclaimer
 
 Educational and research purposes only. Demonstrates how browser extensions can interact with web applications through WebSocket interception and DOM manipulation. Not affiliated with Kahoot! or OpenAI. Use responsibly.
