@@ -47,6 +47,12 @@
     if (!Array.isArray(currentChoices) || currentChoices.length === 0) return true;
     if (!Array.isArray(answers) || answers.length === 0) return false;
 
+    // An answer that literally is one of the current choices is never stale. Check
+    // this before normalizing, which erases symbol-only choices like "+" or "≥".
+    const rawKey = value => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const rawChoices = currentChoices.map(rawKey);
+    if (answers.every(answer => rawKey(answer) && rawChoices.includes(rawKey(answer)))) return true;
+
     const normalizedChoices = currentChoices.map(normalizeText).filter(Boolean);
     const normalizedAnswers = answers.map(normalizeText).filter(Boolean);
     if (normalizedAnswers.length === 0) return false;
@@ -97,13 +103,23 @@
     return Math.round(fuzzyScore(a, b) * 100);
   }
 
+  // Strict pass first (keeps punctuation-only tiles); then a loose pass that ignores
+  // separators the model adds between tiles ("A → B", "A，B", "A / B"). Keep in sync with core/matching.js.
   function computeTileOrder(answer, tiles) {
-    const answerLower = String(answer || '').toLowerCase().replace(/[\s\-]/g, '');
+    return tileOrderWith(answer, tiles, TILE_NORM_STRICT) || tileOrderWith(answer, tiles, TILE_NORM_LOOSE);
+  }
+
+  const TILE_NORM_STRICT = s => s.toLowerCase().replace(/[\s\-]/g, '');
+  const TILE_NORM_LOOSE = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+  function tileOrderWith(answer, tiles, norm) {
+    const answerLower = norm(String(answer || ''));
     // Keep each real tile's original index but drop empty/blank tiles so a stray
-    // blank element is never placed into the order and clicked.
-    const real = (tiles || [])
-      .map((tile, idx) => ({ idx, text: String(tile || '').toLowerCase().replace(/[\s\-]/g, '') }))
-      .filter(entry => entry.text.length > 0);
+    // blank element is never placed into the order and clicked. A pass gives
+    // up if it would erase a real tile.
+    const all = (tiles || []).map((tile, idx) => ({ idx, blank: !String(tile || '').trim(), text: norm(String(tile || '')) }));
+    if (all.some(entry => !entry.blank && !entry.text)) return null;
+    const real = all.filter(entry => entry.text.length > 0);
 
     const used = new Set();
     const order = [];

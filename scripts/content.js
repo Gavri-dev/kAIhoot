@@ -32,6 +32,9 @@ let activeToasts = [];
 let submitNonce = 0;
 let activeTimerHandle = null;
 let lastBackendSendAt = 0;
+// What injected.js reported about this question's answer packet.
+let packet = { sent: false, acked: false, rejected: false };
+window.addEventListener('kaihootPacket', e => Object.assign(packet, e.detail));
 const MIN_SEND_INTERVAL_MS = 1500; // real Kahoot questions never arrive faster
 
 let cachedSettings = {
@@ -169,7 +172,7 @@ function sendQuestionToBackend(question) {
   const shortQ = question.title.length > 60 ? question.title.slice(0, 57) + '...' : question.title;
   updateStatus('Sending to AI...', shortQ);
   broadcastToPopup('updateQuestion', { question: { title: question.title, type: question.type, choices: question.choices || [] } });
-  chrome.runtime.sendMessage({ action: 'processQuestion', question }, () => {
+  chrome.runtime.sendMessage({ action: 'processQuestion', question: { ...question, qid: submitNonce } }, () => {
     if (chrome.runtime.lastError) {
       updateStatus('Error: ' + chrome.runtime.lastError.message);
       lastSentHash = null; lastSentTitle = null;
@@ -179,6 +182,13 @@ function sendQuestionToBackend(question) {
 
 // Most tab-side actions come back through this single message handler.
 chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+  // An answer (or error) for an earlier question must never be applied to this one:
+  // consecutive true/false questions have identical choices.
+  if (request.qid != null && request.qid !== submitNonce) {
+    log(`Dropping ${request.action} for an earlier question`);
+    sendResponse({ success: false });
+    return true;
+  }
   switch (request.action) {
     case 'highlightAnswer': {
       if (currentQuestion) lastSentHash = questionHash(currentQuestion);
@@ -425,6 +435,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
   currentQuestion = { title: q.title, choices: q.choices || [], type: q.type, imageUrl: q.imageUrl, ...(q.sliderConfig ? { sliderConfig: q.sliderConfig } : {}) };
   submitNonce++;
   currentAnswer = null;
+  packet = { sent: false, acked: false, rejected: false };
 
   sendQuestionToBackend(q);
   // Release the in-flight title lock now that this question is dispatched, so a
@@ -604,6 +615,15 @@ function applyHighlights(elements, answers, isMultiSelect, options) {
       if (idx >= 0 && idx < elements.length) indexFallback = elements[idx];
     }
 
+    // matchScore drops symbols, so "C", "C++" and "C#" (or "x > 0" / "x < 0") all
+    // look identical to it. Take the button whose raw label equals the answer first.
+    const wanted = answer.toLowerCase().replace(/\s+/g, ' ').trim();
+    const exactEl = wanted && elements.find(el => !matchedElements.some(m => m.el === el) && domAdapter.cleanButtonText(el) === wanted);
+    if (exactEl) {
+      matchedElements.push({ el: exactEl, answer, score: 100, autoClickSafe: true });
+      continue;
+    }
+
     for (const el of elements) {
       if (matchedElements.some(m => m.el === el)) continue;
       const text = domAdapter.cleanButtonText(el);
@@ -670,49 +690,93 @@ function applyHighlights(elements, answers, isMultiSelect, options) {
     if (isMultiSelect && matchedIndices.length > 0) {
       waitForClickable(matchedElements[0].el, () => fireMultiClick(matchedIndices, elements), options);
     } else if (matchedIndices.length > 0) {
-      waitForClickable(matchedElements[0].el, () => fireClick(matchedIndices[0]), options);
+      waitForClickable(matchedElements[0].el, () => fireClick(matchedIndices[0], matchedElements[0].el), options);
     }
   }
 }
 
+// Run an answer action after the configured delay — unless the question changed
+// meanwhile, or it would answer the NEXT question with this one's choice.
+function afterDelay(options, action, nonce = submitNonce) {
+  const run = () => { if (nonce === submitNonce) action(); };
+  const delay = options.answerDelay ?? 0;
+  if (delay <= 0) run();
+  else if (!options.silentMode) showTimerOverlay(delay, run);
+  else setTimeout(run, delay * 1000);
+}
+
 // Buttons can render before they are really clickable, so wait for the disabled state to clear.
-function waitForClickable(element, callback, options, retries = 15) {
-  if (!element) return;
+function waitForClickable(element, callback, options, retries = 15, nonce = submitNonce) {
+  if (!element || nonce !== submitNonce) return;
   if (!element.disabled && element.offsetParent !== null) {
-    const delay = options.answerDelay ?? 0;
-    if (delay > 0) {
-      if (!options.silentMode) showTimerOverlay(delay, callback);
-      else setTimeout(callback, delay * 1000);
-    } else {
-      callback();
-    }
+    afterDelay(options, callback, nonce);
   } else if (retries > 0) {
-    setTimeout(() => waitForClickable(element, callback, options, retries - 1), 500);
+    setTimeout(() => waitForClickable(element, callback, options, retries - 1, nonce), 500);
   } else {
     updateStatus('Button never became clickable');
   }
 }
 
-// Submit over WebSocket first, then mirror the click in the DOM so the UI stays in sync.
-function fireClick(index) {
-  window.dispatchEvent(new CustomEvent('autoClickAnswer', { detail: index }));
-  const shortA = currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer;
-  updateStatus('Answered ✅', shortA);
+const shortAnswer = () => (currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer);
+
+// The page still offers answer controls, so it has not registered a submission yet.
+function answerControlsLive() {
+  // The answer selectors are loose enough to match plain text on the waiting screen,
+  // so only something the player could still operate counts.
+  return domAdapter.findAnswerElements().some(el => el.closest('button, [role="button"], [draggable="true"]') && !el.disabled && el.offsetParent !== null)
+    || !!document.querySelector('input[data-functional-selector="text-answer-input"]:not(:disabled), input[data-functional-selector="slider-scale"]:not(:disabled), [data-functional-selector="pin-input-svg"]');
 }
 
-function fireMultiClick(indices, allElements) {
+// "Answered" needs evidence: the server acked our packet, or the page left the
+// answering state. Anything else says what is missing. pageSeen=false when the
+// answer controls were never found, so their absence proves nothing.
+async function reportSubmission(detail = shortAnswer(), nonce = submitNonce, pageSeen = true) {
+  if (nonce !== submitNonce) return;
+  updateStatus('Submitting…', detail);
+  // Up to 6s for the page (covers the Submit-button retries), 1.5s for the ack.
+  for (let i = 0; i < 40 && (answerControlsLive() || (i < 10 && packet.sent && !packet.acked && !packet.rejected)); i++) {
+    await new Promise(r => setTimeout(r, 150));
+    if (nonce !== submitNonce) return;
+  }
+  const pageDone = pageSeen && !answerControlsLive();
+  let msg;
+  if (packet.acked) msg = pageDone ? 'Answered ✅' : 'Answered ✅ (page not updated)';
+  else if (pageDone) msg = 'Answered ✅ (page)';
+  else if (packet.rejected) msg = 'Rejected ❌';
+  else msg = packet.sent ? 'Sent, unconfirmed ⚠️' : 'Not submitted ❌';
+  log(`Submission: ${msg} | packet=${JSON.stringify(packet)} pageDone=${pageDone}`);
+  updateStatus(msg, detail);
+}
 
-  window.dispatchEvent(new CustomEvent('autoClickMultiSelect', { detail: indices }));
+// The packet is the submission of record; the click mirrors it so the Kahoot page
+// also moves to its answered state.
+function fireClick(index, el) {
+  window.dispatchEvent(new CustomEvent('autoClickAnswer', { detail: index }));
+  try { el.click(); } catch (_) {}
+  reportSubmission();
+}
 
-  for (const idx of indices) {
-    if (allElements[idx]) {
-      try { allElements[idx].click(); } catch (_) {}
-    }
+async function fireMultiClick(indices, allElements) {
+  const nonce = submitNonce;
+  const wanted = new Set(indices.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < allElements.length));
+  window.dispatchEvent(new CustomEvent('autoClickMultiSelect', { detail: [...wanted] }));
+
+  // Mirror it: toggle one option at a time and let the page show it before the
+  // next, so back-to-back clicks cannot outrun the page's own state.
+  const isOn = el => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
+  for (const [idx, btn] of allElements.entries()) {
+    if (btn.disabled || isOn(btn) === wanted.has(idx)) continue;
+    try { btn.click(); } catch (_) {}
+    for (let i = 0; i < 10 && isOn(btn) !== wanted.has(idx); i++) await new Promise(r => setTimeout(r, 50));
+    if (nonce !== submitNonce) return;
   }
 
-  setTimeout(() => clickSubmitButton('multi-select'), 600);
-  const shortA = currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer;
-  updateStatus('Answered ✅', shortA);
+  // Press Submit only when the page shows exactly the set that was sent. Pages that
+  // expose no selected state at all cannot be checked, so they get the old blind submit.
+  const readable = allElements.some(el => el.hasAttribute('aria-pressed') || el.hasAttribute('aria-checked'));
+  if (!readable || allElements.every((el, idx) => isOn(el) === wanted.has(idx))) clickSubmitButton('multi-select', 0, nonce);
+  else warn('Page selection differs from the sent answer - not pressing Submit');
+  reportSubmission(shortAnswer(), nonce);
 }
 
 // Submit button behavior changes between Kahoot layouts, so keep the fallback finder broad.
@@ -723,7 +787,6 @@ function clickSubmitButton(context = 'generic', attempt = 0, nonce = submitNonce
   if (btn && !btn.disabled) {
     log(`Clicking ${context} submit via: ${selector}`);
     btn.click();
-    updateStatus('Answered ✅', currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer);
     return;
   }
 
@@ -732,7 +795,6 @@ function clickSubmitButton(context = 'generic', attempt = 0, nonce = submitNonce
     if (['submit', 'confirm', 'done', 'check'].includes(text) && !btn.disabled && btn.offsetParent !== null) {
       log(`Clicking ${context} submit via text: "${text}"`);
       btn.click();
-      updateStatus('Answered ✅', currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer);
       return;
     }
   }
@@ -740,8 +802,7 @@ function clickSubmitButton(context = 'generic', attempt = 0, nonce = submitNonce
   if (attempt < 12) {
     setTimeout(() => clickSubmitButton(context, attempt + 1, nonce), 400);
   } else {
-    log(`No ${context} submit button found after 12 attempts (WS likely already submitted)`);
-    updateStatus('Answered ✅', currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer);
+    log(`No ${context} submit button found after 12 attempts`);
   }
 }
 
@@ -873,16 +934,11 @@ async function placePinOnSvg(coords, options = {}) {
 
   const doPlace = () => {
     window.dispatchEvent(new CustomEvent('autoPinAnswer', { detail: { x: coords.x, y: coords.y } }));
+    reportSubmission();
   };
 
   if (options.autoClick !== false) {
-    const delay = options.answerDelay ?? 0;
-    if (delay > 0) {
-      if (!options.silentMode) showTimerOverlay(delay, doPlace);
-      else setTimeout(doPlace, delay * 1000);
-    } else {
-      doPlace();
-    }
+    afterDelay(options, doPlace);
   } else {
     if (options.highlight !== false && !options.silentMode) showPinCrosshair(svgEl, coords);
     updateStatus('Pin here 📍', `${coords.x.toFixed(1)}%, ${coords.y.toFixed(1)}%`);
@@ -978,6 +1034,7 @@ function showPinCrosshair(svgEl, coords) {
 
 // Jumble is handled in the page context when possible, with a DOM fallback here if needed.
 async function solveJumbleFromDOM(answerWord, options) {
+  const myNonce = submitNonce;
 
   if (loadingEndsAt > 0) {
     const remaining = loadingEndsAt - Date.now();
@@ -988,10 +1045,11 @@ async function solveJumbleFromDOM(answerWord, options) {
   }
 
   for (let i = 0; i < 30; i++) {
-    if (document.querySelector('[class*="arranger__Container"]')) break;
+    if (document.querySelector('[class*="arranger__Container"], [data-functional-selector="question-choice-text-0"]')) break;
     await new Promise(r => setTimeout(r, 200));
   }
 
+  if (myNonce !== submitNonce) return;
   let injectedHandled = false;
   const onHandled = () => { injectedHandled = true; };
   window.addEventListener('kaihootJumbleHandled', onHandled, { once: true });
@@ -1000,23 +1058,31 @@ async function solveJumbleFromDOM(answerWord, options) {
 
   await new Promise(r => setTimeout(r, 1500));
   window.removeEventListener('kaihootJumbleHandled', onHandled);
+  if (myNonce !== submitNonce) return;
 
   if (injectedHandled) {
-    log('Jumble handled by injected.js (React state)');
-    updateStatus('Answered ✅ (jumble)', answerWord);
+    log('Jumble mirrored by injected.js (React state)');
+    reportSubmission(answerWord, myNonce);
     return;
   }
 
-  log('Injected.js did not handle jumble, trying DOM clicks');
+  log('Injected.js did not reorder the page, trying DOM clicks');
+
+  // If the packet already went out, a page-side failure must not hide that.
+  const giveUp = (msg, pageSeen) => {
+    if (myNonce !== submitNonce) return;
+    if (packet.sent) reportSubmission(answerWord, myNonce, pageSeen);
+    else updateStatus(msg);
+  };
 
   const textEls = await pollForJumbleTextEls();
-  if (textEls.length === 0) { updateStatus('Jumble tiles not found'); return; }
+  if (textEls.length === 0) { giveUp('Jumble tiles not found', false); return; }
 
   const labels = textEls.map(el => el.textContent?.trim() || '');
   log('Jumble tile labels:', labels);
 
   const order = matching.computeTileOrder(answerWord, labels);
-  if (!order) { updateStatus(`Can't map answer to tiles`); return; }
+  if (!order) { giveUp(`Can't map answer to tiles`, true); return; }
   log(`Tile order: [${order}] → "${order.map(i => labels[i]).join('')}"`);
 
   if (options.highlight !== false && !options.silentMode) showJumbleBadges(textEls, order);
@@ -1026,19 +1092,11 @@ async function solveJumbleFromDOM(answerWord, options) {
     return;
   }
 
-  const doClick = () => {
+  afterDelay(options, () => {
     clickJumbleTilesSequence(textEls, order, () => {
-      setTimeout(() => clickSubmitButton('jumble'), 500);
+      setTimeout(() => { clickSubmitButton('jumble', 0, myNonce); reportSubmission(answerWord, myNonce); }, 500);
     });
-  };
-
-  const delay = options.answerDelay ?? 0;
-  if (delay > 0) {
-    if (!options.silentMode) showTimerOverlay(delay, doClick);
-    else setTimeout(doClick, delay * 1000);
-  } else {
-    doClick();
-  }
+  }, myNonce);
 }
 
 // Open-ended answers need to wait for the input to exist, but not for the whole intro animation.
@@ -1083,7 +1141,8 @@ async function dispatchOpenEndedAnswer(answer, options = {}) {
     detail: { answer, autoClick }
   }));
   log(`Open-ended: dispatched "${answer}" to injected.js`);
-  updateStatus('Answered ✅ (open-ended)', `✏️ ${answer}`);
+  if (autoClick) reportSubmission(`✏️ ${answer}`, myNonce);
+  else updateStatus('Answer typed', `✏️ ${answer}`);
 }
 
 // Slider answers are sent early, then mirrored into the UI once the control is ready.
@@ -1143,21 +1202,14 @@ async function solveSliderFromDOM(value, options) {
     return;
   }
 
-  const doSlider = () => {
-
+  // The early packet needs the slider in the page; if the answer beat it there
+  // (or the socket was not ready), let injected.js send the packet now instead of never.
+  afterDelay(options, () => {
     window.dispatchEvent(new CustomEvent('autoSliderAnswer', {
-      detail: { value, autoClick: true, skipWS: true }
+      detail: { value, autoClick: true, skipWS: packet.sent }
     }));
-    updateStatus('Answered ✅ (slider)', `🎚️ ${value} ${unit}`);
-  };
-
-  const delay = options.answerDelay ?? 0;
-  if (delay > 0) {
-    if (!options.silentMode) showTimerOverlay(delay, doSlider);
-    else setTimeout(doSlider, delay * 1000);
-  } else {
-    doSlider();
-  }
+    reportSubmission(`🎚️ ${value} ${unit}`);
+  }, myNonce);
 }
 
 // Mark the closest visible slider tick so suggest-only mode has something concrete to show.

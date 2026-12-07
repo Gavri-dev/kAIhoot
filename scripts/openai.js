@@ -1,7 +1,7 @@
 // kAIhoot - OpenAI integration
 
 import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort } from './core/constants.js';
-import { parseMultiSelectResponse, parsePinCoordinates, selectBestChoice, snapSliderValue } from './core/matching.js';
+import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue } from './core/matching.js';
 import { getApiKey } from './core/storage.js';
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
@@ -231,7 +231,7 @@ export async function answerOpenEndedQuestion(title, imageUrl) {
 
   const data = await callOpenAI(apiKey, model, prompt, {
     systemPrompt: 'You answer quiz questions with short, precise answers. Your answer must be 20 characters or fewer. For fill-in-the-blank questions, give the single most expected word or phrase that completes the sentence. Think like a student answering a classroom quiz. Give only the answer - no explanation.' + needImageHint,
-    maxTokens: 24,
+    maxTokens: 64, // 20 CJK characters can cost well over 24 tokens
     reasoningEffort: 'medium'
   });
 
@@ -245,7 +245,7 @@ export async function answerOpenEndedQuestion(title, imageUrl) {
   // Strip quotes, markdown bold/italic/code, trailing punctuation, common prefixes
   answer = answer.replace(/^["'`*_]+|["'`*_]+$/g, '');
   answer = answer.replace(/^(?:the answer is|answer:|it'?s)\s*/i, '');
-  answer = answer.replace(/[.!]$/, '');
+  answer = answer.replace(/[.!。！]$/, '');
   answer = answer.trim();
   if (answer.length > 20) answer = answer.substring(0, 20);
   if (!answer) throw new Error('Empty answer from AI');
@@ -318,18 +318,25 @@ export async function answerJumbleQuestion(title, tiles) {
   if (!apiKey) throw new Error('No OpenAI API key configured.');
   if (!tiles || tiles.length === 0) throw new Error('No jumble tiles provided.');
 
-  const tileList = tiles.map(t => `"${t}"`).join(', ');
-  const prompt = `Question: ${title}\n\nThe answer is formed by arranging these tiles in the correct order: ${tileList}\n\nYou must use ALL tiles exactly once. What word or phrase do these tiles spell when arranged correctly to answer the question?\nReply with ONLY the answer word/phrase. Nothing else.`;
+  // Ask for the tile ORDER (numbers), not free text: a free-text phrase gets
+  // separators, paraphrase or punctuation the tiles do not contain and then
+  // cannot be mapped back. The answer is rebuilt from the tiles themselves.
+  const numbered = tiles.map((t, i) => `${i + 1}) ${t}`).join('\n');
+  const prompt = `Question: ${title}\n\nArrange ALL of these tiles (each exactly once) into the correct order:\n${numbered}\n\nReply with ONLY the tile numbers in the correct order, comma-separated (e.g. 2,4,1,3). Nothing else.`;
   const useModel = model.includes('nano') ? DEFAULT_MODEL : model;
 
   const data = await callOpenAI(apiKey, useModel, prompt, {
-    systemPrompt: 'You are a quiz expert. Given shuffled tiles that form a word/phrase, determine the correct answer. Reply with ONLY the answer word or phrase. No explanation, no quotes.',
-    maxTokens: 50
+    systemPrompt: 'You are a quiz expert. Given numbered shuffled tiles, output the correct order as tile numbers. Reply with ONLY comma-separated numbers. No explanation.',
+    maxTokens: 16 + tiles.length * 4,
+    reasoningEffort: 'low'
   });
 
-  const raw = (data?.choices?.[0]?.message?.content || '').trim().replace(/^["']|["']$/g, '');
-  log(`Jumble answer: "${raw}"`);
-  return raw;
+  const raw = (data?.choices?.[0]?.message?.content || '').trim();
+  const order = parseTileOrder(raw, tiles.length) || computeTileOrder(raw, tiles);
+  if (!order) throw new Error(`Could not parse jumble order: "${raw.slice(0, 80)}"`);
+  const answer = order.map(i => tiles[i]).join(' ');
+  log(`Jumble order: ${order.map(i => i + 1).join(',')} -> "${answer}"`);
+  return answer;
 }
 
 // --- Text fallback ---
@@ -543,7 +550,7 @@ async function answerOpenEndedWithVision(title, imageUrl, apiKey, visionModel) {
   log(`Vision open-ended raw: "${raw}"`);
   let answer = raw.replace(/^["'`*_]+|["'`*_]+$/g, '');
   answer = answer.replace(/^(?:the answer is|answer:|it'?s)\s*/i, '');
-  answer = answer.replace(/[.!]$/, '');
+  answer = answer.replace(/[.!。！]$/, '');
   answer = answer.trim();
   // Vision model may include reasoning — grab the last short line
   if (answer.length > 20) {

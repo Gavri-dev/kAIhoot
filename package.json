@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/core.test.mjs",
-    "check": "npm test && node tools/check-syntax.mjs"
+    "check": "npm test && node tools/check-syntax.mjs",
+    "test:browser": "node tests/browser/run.mjs"
   }
 }

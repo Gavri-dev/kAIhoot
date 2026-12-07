@@ -57,13 +57,16 @@ async function handleQuestion(question, tabId, frameId) {
   if (!question?.title || !tabId) return;
   const t0 = performance.now();
   const ms = () => `${Math.round(performance.now() - t0)}ms`;
+  // Echo the question id so the tab can drop an answer that arrives after the
+  // question it belongs to is over.
+  const reply = (action, data = {}) => sendToTab(tabId, frameId, action, { ...data, qid: question.qid });
 
   log(`Question: "${shortText(question.title, 120)}" | Type: ${question.type} | Choices: [${(question.choices || []).join(', ')}]`);
 
   try {
     const openaiApiKey = await getApiKey();
     if (!openaiApiKey) {
-      sendToTab(tabId, frameId, 'showError', { message: 'No API key set. Click the kAIhoot icon to configure.' });
+      reply('showError', { message: 'No API key set. Click the kAIhoot icon to configure.' });
       return;
     }
 
@@ -101,14 +104,14 @@ async function handleQuestion(question, tabId, frameId) {
         log(`Pin image (${imageSource}): ${imageUrl.slice(0, 100)}${imageUrl.length > 100 ? '...' : ''}`);
         const coords = await answerPinQuestion(question.title, imageUrl);
         log(`Pin: ${coords.x.toFixed(1)}%, ${coords.y.toFixed(1)}% (${ms()})`);
-        sendToTab(tabId, frameId, 'placePin', { coords, options: opts, elapsed: ms() });
+        reply('placePin', { coords, options: opts, elapsed: ms() });
         break;
       }
 
       case 'jumble': {
         const answerWord = await answerJumbleQuestion(question.title, question.choices);
         log(`Jumble: "${answerWord}" (${ms()})`);
-        sendToTab(tabId, frameId, 'reorderJumble', { answerWord, options: opts, elapsed: ms() });
+        reply('reorderJumble', { answerWord, options: opts, elapsed: ms() });
         break;
       }
 
@@ -116,7 +119,7 @@ async function handleQuestion(question, tabId, frameId) {
         const imageUrl = await getQuestionImage(question, tabId, frameId);
         const value = await answerSliderQuestion(question.title, question.sliderConfig || {}, imageUrl);
         log(`Slider: ${value} (${ms()})`);
-        sendToTab(tabId, frameId, 'setSlider', { value, options: opts, elapsed: ms() });
+        reply('setSlider', { value, options: opts, elapsed: ms() });
         break;
       }
 
@@ -124,7 +127,7 @@ async function handleQuestion(question, tabId, frameId) {
         const imageUrl = await getQuestionImage(question, tabId, frameId);
         const answer = await answerOpenEndedQuestion(question.title, imageUrl);
         log(`Open-ended: "${answer}" (${ms()})`);
-        sendToTab(tabId, frameId, 'typeOpenEnded', { answer, options: opts, elapsed: ms() });
+        reply('typeOpenEnded', { answer, options: opts, elapsed: ms() });
         break;
       }
 
@@ -139,12 +142,12 @@ async function handleQuestion(question, tabId, frameId) {
           answers = [answer];
         }
         log(`Answer: [${answers.join(', ')}] (${ms()})`);
-        sendToTab(tabId, frameId, 'highlightAnswer', { answers, isMultiSelect, options: opts, elapsed: ms() });
+        reply('highlightAnswer', { answers, isMultiSelect, options: opts, elapsed: ms() });
       }
     }
   } catch (error) {
     err(`Failed (${ms()}):`, error);
-    sendToTab(tabId, frameId, 'showError', { message: error.message || 'Unknown error' });
+    reply('showError', { message: error.message || 'Unknown error' });
   }
 }
 

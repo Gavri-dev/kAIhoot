@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kAIhoot browser harness — running</title>
+<style>
+  body { font: 13px/1.4 system-ui, sans-serif; margin: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .pass { color: #0a7a3d; } .fail { color: #c0271b; font-weight: 600; }
+  code { font-size: 12px; }
+  #frames iframe { width: 300px; height: 110px; border: 1px solid #ccc; margin: 2px; }
+</style>
+</head>
+<body>
+<h1 id="summary">Running…</h1>
+<table><thead><tr><th>Case</th><th>Result</th><th>Failed checks (what was observed)</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="frames"></div>
+<script src="cases.js"></script>
+</body>
+</html>

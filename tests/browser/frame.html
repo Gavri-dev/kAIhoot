@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Kahoot! (mock player)</title>
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 6px; }
+  button, [draggable] { display: inline-block; min-width: 40px; min-height: 22px; margin: 2px; }
+  img { width: 24px; height: 24px; background: #ccc; }
+</style>
+<!-- Same order as manifest.json; content.js injects scripts/injected.js itself. -->
+<script src="mock.js"></script>
+<script src="/scripts/content-matching.js"></script>
+<script src="/scripts/content-dom-adapter.js"></script>
+<script src="/scripts/content.js"></script>
+</head>
+<body><main id="root"></main></body>
+</html>

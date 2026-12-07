@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
+import { readFileSync } from 'node:fs';
+import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
 import { isReasoningModel, normalizeReasoningEffort } from '../scripts/core/constants.js';
 
@@ -210,4 +211,142 @@ test('normalizeReasoningEffort: passes non-minimal efforts through unchanged', (
   assert.equal(normalizeReasoningEffort('gpt-6-luna', 'low'), 'low');
   assert.equal(normalizeReasoningEffort('gpt-6-astra', 'medium'), 'medium');
   assert.equal(normalizeReasoningEffort('gpt-6.1-terra', 'high'), 'high');
+});
+
+// --- Jumble: the model answers with tile numbers; free text is only a fallback ---
+
+const SENTENCE_TILES = [
+  '保留 list 大小允許的最佳候選並繼續',
+  '資訊 bit 讓每條現有路徑分成兩個候選',
+  '全程處理完，再用 CRC 協助挑選候選',
+  '計算各候選的 likelihood'
+];
+
+test('computeTileOrder maps sentence tiles joined by separators the tiles do not contain', () => {
+  const [a, b, c, d] = SENTENCE_TILES;
+  for (const sep of [' → ', ' -> ', '，', '、', ' / ', '\n', ' | ']) {
+    assert.deepEqual(computeTileOrder([b, d, a, c].join(sep), SENTENCE_TILES), [1, 3, 0, 2], `separator ${JSON.stringify(sep)}`);
+  }
+  assert.deepEqual(computeTileOrder(`1. ${b}`, [b]), null, 'extra words are still rejected');
+});
+
+test('computeTileOrder still solves letter and syllable tiles', () => {
+  assert.deepEqual(computeTileOrder('KAHOOT', ['O', 'K', 'T', 'A', 'H', 'O']), [1, 3, 4, 0, 5, 2]);
+  assert.deepEqual(computeTileOrder('New-York City', ['city', 'york', 'new']), [2, 1, 0]);
+});
+
+test('computeTileOrder never drops a symbol-only tile to make the rest fit', () => {
+  assert.deepEqual(computeTileOrder('c ? x', ['x', '?', 'c']), [2, 1, 0]);
+  assert.equal(computeTileOrder('c → x', ['x', '?', 'c']), null);
+});
+
+test('parseTileOrder accepts only a full permutation of 1..n', () => {
+  assert.deepEqual(parseTileOrder('2,4,1,3', 4), [1, 3, 0, 2]);
+  assert.deepEqual(parseTileOrder('2 → 4 → 1 → 3', 4), [1, 3, 0, 2]);
+  assert.deepEqual(parseTileOrder('Order: 2, 4, 1, 3.', 4), [1, 3, 0, 2]);
+  assert.equal(parseTileOrder('2,4,1', 4), null);
+  assert.equal(parseTileOrder('2,2,1,3', 4), null);
+  assert.equal(parseTileOrder('0,1,2,3', 4), null);
+  assert.equal(parseTileOrder('1,2,3,5', 4), null);
+  assert.equal(parseTileOrder('', 4), null);
+});
+
+test('validateAnswerSet accepts symbol-only and symbol-distinguished choices', () => {
+  assert.equal(validateAnswerSet(['+', '-', '×', '÷'], ['×'], false), true);
+  assert.equal(validateAnswerSet(['≥', '≤'], ['≥', '≤'], true), true);
+  assert.equal(validateAnswerSet(['C', 'C++', 'C#'], ['C#'], false), true);
+  assert.equal(validateAnswerSet(['+', '-'], ['*'], false), false);
+});
+
+// content-matching.js and injected.js carry classic-script copies of the core logic.
+await import('../scripts/content-matching.js');
+const contentMatching = globalThis.kAIhootMatching;
+const injectedSource = readFileSync(new URL('../scripts/injected.js', import.meta.url), 'utf8');
+const tileOrderStart = injectedSource.indexOf('  function computeTileOrder(');
+const tileOrderEnd = injectedSource.indexOf('  // Type open-ended answers');
+assert.ok(tileOrderStart >= 0 && tileOrderEnd > tileOrderStart, 'computeTileOrder markers not found in scripts/injected.js');
+// Test-only: injected.js is a classic page script and cannot be imported, so its copy is evaluated here.
+const injectedTileOrder = new Function(`${injectedSource.slice(tileOrderStart, tileOrderEnd)}\nreturn computeTileOrder;`)();
+
+test('the three computeTileOrder copies agree', () => {
+  const cases = [
+    [[SENTENCE_TILES[1], SENTENCE_TILES[3], SENTENCE_TILES[0], SENTENCE_TILES[2]].join(' → '), SENTENCE_TILES],
+    ['KAHOOT', ['O', 'K', 'T', 'A', 'H', 'O']],
+    ['alphabet', ['pha', 'bet', 'al']],
+    ['newyork', ['new', '', 'york']],
+    ['c ? x', ['x', '?', 'c']],
+    ['c → x', ['x', '?', 'c']],
+    ['xyz', ['a', 'b', 'c']],
+    ['-5', ['-', '5']]
+  ];
+  for (const [answer, tiles] of cases) {
+    const expected = computeTileOrder(answer, tiles);
+    assert.deepEqual(contentMatching.computeTileOrder(answer, tiles), expected, `content-matching: ${answer}`);
+    assert.deepEqual(injectedTileOrder(answer, tiles), expected, `injected: ${answer}`);
+  }
+});
+
+test('content-matching validateAnswerSet agrees with core on symbol choices', () => {
+  for (const [choices, answers] of [[['+', '-', '×', '÷'], ['×']], [['C', 'C++', 'C#'], ['C#']], [['+', '-'], ['*']], [['是', '否'], ['是']]]) {
+    assert.equal(contentMatching.validateAnswerSet(choices, answers, false), validateAnswerSet(choices, answers, false));
+  }
+});
+
+// --- Model reply shapes, through the real openai.js with a stubbed API ---
+
+globalThis.chrome = {
+  storage: {
+    local: { get: async () => ({ openaiApiKey: 'test-key' }) },
+    sync: { get: async () => ({}), remove: async () => {} }
+  }
+};
+const { answerJumbleQuestion, answerQuestion } = await import('../scripts/openai.js');
+
+// Each queued string is the model's next reply; returns the request bodies it was sent.
+function stubOpenAI(...replies) {
+  const bodies = [];
+  globalThis.fetch = async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ choices: [{ message: { content: replies.shift() ?? '' } }] }) };
+  };
+  return bodies;
+}
+
+test('answerQuestion maps the usual numeric reply shapes to the choice text', async () => {
+  const choices = ['台北', '新台北市', '台北市', '北市'];
+  for (const reply of ['2', '2)', ' 2 ', 'Answer: 2', '2. 新台北市', '**2**']) {
+    const bodies = stubOpenAI(reply);
+    assert.equal(await answerQuestion('q', choices), '新台北市', `reply ${JSON.stringify(reply)}`);
+    assert.equal(bodies.length, 1, 'no second API call');
+  }
+});
+
+test('answerQuestion falls back to a text reply when the number is missing or out of range', async () => {
+  const choices = ['是', '否'];
+  for (const reply of ['否', '7', '0', '']) {
+    const bodies = stubOpenAI(reply, '否');
+    assert.equal(await answerQuestion('q', choices), '否', `reply ${JSON.stringify(reply)}`);
+    assert.equal(bodies.length, 2, 'one text-fallback call');
+  }
+});
+
+test('answerJumbleQuestion asks for numbers and rebuilds the answer from the tiles', async () => {
+  const bodies = stubOpenAI('2,4,1,3');
+  const answer = await answerJumbleQuestion('排序', SENTENCE_TILES);
+  assert.match(bodies[0].messages[1].content, /1\) 保留 list[\s\S]*4\) 計算各候選的 likelihood/);
+  assert.deepEqual(computeTileOrder(answer, SENTENCE_TILES), [1, 3, 0, 2]);
+  // The page and the WebSocket list the same tiles in different orders.
+  assert.deepEqual(computeTileOrder(answer, [...SENTENCE_TILES].reverse()), [2, 0, 3, 1]);
+});
+
+test('answerJumbleQuestion accepts a reply that echoes the tile texts instead of numbers', async () => {
+  stubOpenAI([SENTENCE_TILES[1], SENTENCE_TILES[3], SENTENCE_TILES[0], SENTENCE_TILES[2]].join(' → '));
+  assert.deepEqual(computeTileOrder(await answerJumbleQuestion('排序', SENTENCE_TILES), SENTENCE_TILES), [1, 3, 0, 2]);
+});
+
+test('answerJumbleQuestion rejects a reply that is not a full tile order', async () => {
+  for (const reply of ['2,4,1', '資訊 bit → 計算', '']) {
+    stubOpenAI(reply);
+    await assert.rejects(answerJumbleQuestion('排序', SENTENCE_TILES), /Could not parse jumble order/);
+  }
 });
