@@ -1,7 +1,7 @@
 // kAIhoot popup
 
 import { migrateApiKeyToLocal } from './core/storage.js';
-import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, DEPRECATED_MODELS } from './core/constants.js';
+import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, upgradeModelId } from './core/constants.js';
 
 const versionLabel    = document.getElementById('versionLabel');
 const apiStatus       = document.getElementById('apiStatus');
@@ -13,6 +13,7 @@ const autoclickCb     = document.getElementById('autoclick');
 const pinHighlightCb  = document.getElementById('pinHighlight');
 const pinAutoclickCb  = document.getElementById('pinAutoclick');
 const silentCb        = document.getElementById('silent');
+const fastModeCb      = document.getElementById('fastMode');
 const delaySlider     = document.getElementById('answerDelay');
 const delayValue      = document.getElementById('delayValue');
 const toggleOpenAI    = document.getElementById('toggleOpenAI');
@@ -137,7 +138,7 @@ function setOpenAICollapsed(collapsed) {
 async function loadSettings() {
   const settings = await chrome.storage.sync.get([
     'highlightOption', 'autoClickOption', 'pinHighlightOption', 'pinAutoClickOption',
-    'silentMode', 'answerDelay', 'openaiModel', 'openaiVisionModel'
+    'silentMode', 'fastMode', 'answerDelay', 'openaiModel', 'openaiVisionModel'
   ]);
   const migratedKey = await migrateApiKeyToLocal();
 
@@ -146,6 +147,7 @@ async function loadSettings() {
   if (pinHighlightCb) pinHighlightCb.checked = settings.pinHighlightOption !== false;
   if (pinAutoclickCb) pinAutoclickCb.checked = !!settings.pinAutoClickOption;
   if (silentCb) silentCb.checked = !!settings.silentMode;
+  if (fastModeCb) fastModeCb.checked = !!settings.fastMode;
 
   const delay = settings.answerDelay ?? 0;
   if (delaySlider) delaySlider.value = delay;
@@ -153,14 +155,9 @@ async function loadSettings() {
 
   if (apiKeyInput) apiKeyInput.value = migratedKey || '';
 
-  // Set model dropdowns, migrating deprecated models to defaults
-  let model = (settings.openaiModel || DEFAULT_MODEL).trim();
-  if (DEPRECATED_MODELS.has(model.toLowerCase())) model = DEFAULT_MODEL;
-  setSelectValue(modelSelect, model, DEFAULT_MODEL);
-
-  let visionModel = (settings.openaiVisionModel || DEFAULT_VISION_MODEL).trim();
-  if (DEPRECATED_MODELS.has(visionModel.toLowerCase())) visionModel = DEFAULT_VISION_MODEL;
-  setSelectValue(visionSelect, visionModel, DEFAULT_VISION_MODEL);
+  // Set model dropdowns, auto-upgrading superseded/dead model ids.
+  setSelectValue(modelSelect, upgradeModelId(settings.openaiModel, DEFAULT_MODEL), DEFAULT_MODEL);
+  setSelectValue(visionSelect, upgradeModelId(settings.openaiVisionModel, DEFAULT_VISION_MODEL), DEFAULT_VISION_MODEL);
 
   refreshApiStatus(migratedKey);
   return !!migratedKey;
@@ -179,6 +176,7 @@ function wireSettings() {
   pinHighlightCb?.addEventListener('change', () => chrome.storage.sync.set({ pinHighlightOption: pinHighlightCb.checked }));
   pinAutoclickCb?.addEventListener('change', () => chrome.storage.sync.set({ pinAutoClickOption: pinAutoclickCb.checked }));
   silentCb?.addEventListener('change', () => chrome.storage.sync.set({ silentMode: silentCb.checked }));
+  fastModeCb?.addEventListener('change', () => chrome.storage.sync.set({ fastMode: fastModeCb.checked }));
 
   let delayDebounce = null;
   delaySlider?.addEventListener('input', () => {

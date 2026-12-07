@@ -46,6 +46,10 @@
             const msgId = parseInt(item.id, 10);
             if (!isNaN(msgId) && msgId > window.kahootMessageId) window.kahootMessageId = msgId;
           }
+          // The server's reply to one of OUR answer packets: same id on the publish channel.
+          if (item.channel === '/service/controller' && item.successful !== undefined && pendingAcks.delete(String(item.id))) {
+            reportPacket({ acked: item.successful === true, rejected: item.successful !== true });
+          }
           if (item.data?.content) parseQuestionContent(item.data.content);
         }
       } catch (e) { console.debug(TAG, 'WS parse error:', e.message); }
@@ -183,6 +187,7 @@
         ...(isSlider && sliderConfig ? { sliderConfig } : {})
       };
 
+      if (question.questionIndex !== window.kahootQuestionIndex) pendingAcks.clear();
       window.kahootQuestionIndex = question.questionIndex;
       window.dispatchEvent(new CustomEvent('kahootQuestionParsed', { detail: question }));
     } catch (e) { console.debug(TAG, 'Question parse error:', e.message); }
@@ -204,14 +209,22 @@
     }];
   }
 
+  // content.js owns the status chip, so tell it what happened to each answer
+  // packet: written to the socket or not, then acked by the server or not.
+  const pendingAcks = new Set();
+  const reportPacket = detail => window.dispatchEvent(new CustomEvent('kaihootPacket', { detail }));
+
   // Bail if the socket isn't ready. Better to skip than send junk.
   function wsSend(payload) {
     const ws = window.__kahootWS;
     if (!ws || ws.readyState !== OldWebSocket.OPEN || !window.kahootGameId || !window.kahootClientId) {
       warn('Cannot send - WS not ready');
+      reportPacket({ sent: false });
       return false;
     }
     ws.send(JSON.stringify(payload));
+    pendingAcks.add(payload[0].id);
+    reportPacket({ sent: true });
     return true;
   }
 
@@ -373,8 +386,8 @@
   // Multi-select auto-click path.
   window.addEventListener('autoClickMultiSelect', e => window.sendMultiSelectMessage(e.detail));
 
-  // Try WebSocket submission first for speed, then mirror the reorder in React so the UI stays honest.
-  window.addEventListener('autoJumbleAnswer', async function (event) {
+  // The packet is the submission; the React reorder + Submit click only mirrors it in the page.
+  window.addEventListener('autoJumbleAnswer', function (event) {
     const { answerWord, autoClick } = event.detail;
     log('Jumble answer:', answerWord, 'autoClick:', autoClick);
 
@@ -391,21 +404,14 @@
     if (wsOrder) {
       log('WS order:', wsOrder, '→', wsOrder.map(i => wsTiles[i]).join(''));
       wsSend(makePayload({ type: 'jumble', choice: wsOrder, answer: wsOrder, sequence: wsOrder, questionIndex: window.kahootQuestionIndex }));
-
-      window.dispatchEvent(new CustomEvent('kaihootJumbleHandled'));
     }
 
-    let arrangerEl = document.querySelector('[class*="arranger__Container"]');
+    // content.js already waited for the tiles. The arranger class is a CSS-module
+    // name that drifts between builds, so fall back to a tile as the fiber anchor.
+    const arrangerEl = document.querySelector('[class*="arranger__Container"]')
+      || document.querySelector('[data-functional-selector="question-choice-text-0"]');
     if (!arrangerEl) {
-
-      for (let i = 0; i < 10; i++) {
-        await new Promise(r => setTimeout(r, 200));
-        arrangerEl = document.querySelector('[class*="arranger__Container"]');
-        if (arrangerEl) break;
-      }
-    }
-    if (!arrangerEl) {
-      log('No arranger container found - relying on WS submission only');
+      log('No jumble tiles in the page - content.js falls back to DOM clicks');
       return;
     }
 
@@ -426,7 +432,7 @@
     const fk = Object.keys(arrangerEl).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
     if (fk) {
       let f = arrangerEl[fk], depth = 0;
-      while (f && depth < 30) {
+      while (f && depth < 40) {
         if (f.memoizedProps?.setOrder) {
           try { f.memoizedProps.setOrder(domOrder); reactReordered = true; } catch (_) {}
         }
@@ -463,6 +469,7 @@
         }
       }
       setTimeout(trySubmit, 600);
+      // Only now does this file own the page-side submit; otherwise content.js clicks the tiles.
       window.dispatchEvent(new CustomEvent('kaihootJumbleHandled'));
     }
   });
@@ -523,16 +530,18 @@
       log('WS OUT: slider', JSON.stringify({ type: 'slider', choice: clamped }));
     }
 
-    setTimeout(() => {
+    (function trySliderSubmit(attempt) {
       const btn = document.querySelector('button[data-functional-selector="slider-submit"]')
                 || findSubmitButton();
-      if (btn) {
+      if (btn && !btn.disabled) {
         btn.click();
         log('Slider submit clicked');
+      } else if (attempt < 8) {
+        setTimeout(() => trySliderSubmit(attempt + 1), 250);
       } else {
         log('Slider submit button not found');
       }
-    }, 300);
+    })(0);
   });
 
   // Submit button selectors drift between Kahoot builds, so keep this finder broad.
@@ -554,19 +563,23 @@
     }
     for (const btn of document.querySelectorAll('button')) {
       const text = btn.textContent.trim().toLowerCase();
-      if (['submit', 'confirm', 'done', 'check'].includes(text) && !btn.disabled && btn.offsetParent !== null) return btn;
+      if (['submit', 'confirm', 'done', 'check', '提交', '送出', '確認'].includes(text) && !btn.disabled && btn.offsetParent !== null) return btn;
     }
     return null;
   }
 
   // Same tile-order logic as the shared helper, duplicated here because the page context is not a module.
+  const TILE_NORM_STRICT = s => s.toLowerCase().replace(/\s/g, '');
+  const TILE_NORM_LOOSE = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   function computeTileOrder(answer, tiles) {
-    const answerLower = String(answer || '').toLowerCase().replace(/[\s\-]/g, '');
-    // Drop empty/blank tiles but keep each real tile's original index, so a stray
-    // blank element is never placed into the order and clicked.
-    const real = (tiles || [])
-      .map((t, i) => ({ idx: i, text: String(t || '').toLowerCase().replace(/[\s\-]/g, '') }))
-      .filter(e => e.text.length > 0);
+    return tileOrderWith(answer, tiles, TILE_NORM_STRICT) || tileOrderWith(answer, tiles, TILE_NORM_LOOSE);
+  }
+  function tileOrderWith(answer, tiles, norm) {
+    const answerLower = norm(String(answer || ''));
+    // Drop blank tiles but give up if normalizing would erase a real one.
+    const all = (tiles || []).map((t, i) => ({ idx: i, blank: !String(t || '').trim(), text: norm(String(t || '')) }));
+    if (all.some(e => !e.blank && !e.text)) return null;
+    const real = all.filter(e => e.text.length > 0);
     const used = new Set(), order = [];
     let pos = 0;
 

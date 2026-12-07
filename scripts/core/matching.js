@@ -12,6 +12,12 @@ export function validateAnswerSet(currentChoices, answers, isMultiSelect = false
   if (!Array.isArray(currentChoices) || currentChoices.length === 0) return true;
   if (!Array.isArray(answers) || answers.length === 0) return false;
 
+  // An answer that literally is one of the current choices is never stale. Check
+  // this before normalizing, which would erase symbol-only choices like "+" or "≥".
+  const rawKey = value => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const rawChoices = currentChoices.map(rawKey);
+  if (answers.every(answer => rawKey(answer) && rawChoices.includes(rawKey(answer)))) return true;
+
   const normalizedChoices = currentChoices.map(normalizeText).filter(Boolean);
   const normalizedAnswers = answers.map(normalizeText).filter(Boolean);
   if (normalizedAnswers.length === 0) return false;
@@ -83,23 +89,34 @@ export function parseMultiSelectResponse(raw, choices) {
   const text = String(raw || '');
   const lines = text.split('\n');
 
-  // First preference: strict "1:YES" / "2:NO" per-line format.
-  const yesNums = [];
+  // First preference: per-line option verdicts — tolerant of the shapes models
+  // actually emit ("1:YES", "1. NO", "- 2) Yes", "**3**: correct", ...).
+  const verdictNums = [];
+  let sawVerdictLine = false;
   for (const line of lines) {
-    const match = line.match(/(\d+)\s*:\s*(YES|Y)\b/i);
+    const match = line.match(
+      /^\s*(?:[-*•]\s*)?(?:\*{1,2})?(?:option|choice|#)?\s*(\d+)(?:\*{1,2})?\s*[:.)\-–]\s*(?:\*{1,2})?(YES|Y|TRUE|CORRECT|NO|N|FALSE|INCORRECT)\b/i
+    );
     if (!match) continue;
     const number = parseInt(match[1], 10);
-    if (number >= 1 && number <= choices.length) yesNums.push(number);
+    if (number < 1 || number > choices.length) continue;
+    sawVerdictLine = true;
+    if (/^(YES|Y|TRUE|CORRECT)$/i.test(match[2])) verdictNums.push(number);
   }
 
-  if (yesNums.length > 0) {
-    const unique = [...new Set(yesNums)].sort((a, b) => a - b);
+  if (verdictNums.length > 0) {
+    const unique = [...new Set(verdictNums)].sort((a, b) => a - b);
     return unique.map(number => choices[number - 1]);
   }
+  // The model used the verdict format but marked everything NO. Rather than scrape
+  // prose (which would resurrect a rejected option), signal the caller to retry.
+  if (sawVerdictLine) {
+    throw new Error(`Model marked all options NO for multi-select: "${raw}"`);
+  }
 
-  // Fallback: the model didn't use the strict YES/NO format. Scrape option
-  // numbers from prose, but (a) ignore meta-counts like "4 options" and (b) drop
-  // numbers the model explicitly rejected ("2 is wrong", "not 3"), so we never
+  // Fallback: the model didn't use the verdict format. Scrape option numbers
+  // from prose, but (a) ignore meta-counts like "4 options" and (b) drop numbers
+  // the model explicitly rejected ("2 is wrong", "not 3", "1: NO"), so we never
   // submit an option the model ruled out.
   const prose = text.replace(/\b\d+\s+(?:options?|choices?|answers?|questions?)\b/gi, ' ');
   const scraped = [...new Set(
@@ -109,7 +126,7 @@ export function parseMultiSelectResponse(raw, choices) {
   )];
 
   const kept = scraped.filter(number => {
-    const isWrong = new RegExp(`\\b${number}\\b\\s*(?:is|are|was|were|:|=)?\\s*(?:wrong|incorrect|false|not\\s+correct|not\\s+right)\\b`, 'i');
+    const isWrong = new RegExp(`\\b${number}\\b\\s*(?:is|are|was|were|:|\\.|\\)|-|–|=)?\\s*(?:no|wrong|incorrect|false|not\\s+correct|not\\s+right)\\b`, 'i');
     const notN = new RegExp(`\\b(?:not|exclude|excluding|rule\\s+out|skip|omit)\\s+(?:option\\s+|choice\\s+|number\\s+)?${number}\\b`, 'i');
     return !isWrong.test(prose) && !notN.test(prose);
   });
@@ -176,15 +193,24 @@ export function snapSliderValue(value, sliderConfig = {}) {
   return Number.isInteger(next) ? next : Number(next.toFixed(6));
 }
 
-// Greedy first, brute force only for the small leftovers.
+// Strict pass keeps every tile's text (even hyphen/symbol-only tiles); loose pass
+// also drops punctuation and model-added separators ("A → B", "A，B"). Greedy
+// first, brute force on the small leftovers.
+const TILE_NORM_STRICT = s => s.toLowerCase().replace(/\s/g, '');
+const TILE_NORM_LOOSE = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 export function computeTileOrder(answer, tiles) {
-  const answerLower = String(answer || '').toLowerCase().replace(/[\s\-]/g, '');
+  return tileOrderWith(answer, tiles, TILE_NORM_STRICT) || tileOrderWith(answer, tiles, TILE_NORM_LOOSE);
+}
+
+function tileOrderWith(answer, tiles, norm) {
+  const answerLower = norm(String(answer || ''));
   // Keep each real tile's original index but drop empty/blank tiles — a stray
   // blank element must never be placed into the order (it would get clicked and
-  // mis-submit the jumble).
-  const real = (tiles || [])
-    .map((tile, idx) => ({ idx, text: String(tile || '').toLowerCase().replace(/[\s\-]/g, '') }))
-    .filter(entry => entry.text.length > 0);
+  // mis-submit the jumble). A pass gives up if normalizing would erase a real tile.
+  const all = (tiles || []).map((tile, idx) => ({ idx, blank: !String(tile || '').trim(), text: norm(String(tile || '')) }));
+  if (all.some(entry => !entry.blank && !entry.text)) return null;
+  const real = all.filter(entry => entry.text.length > 0);
 
   const used = new Set();
   const order = [];
@@ -226,4 +252,13 @@ export function computeTileOrder(answer, tiles) {
   }
 
   return permute(real.map(entry => entry.idx), []);
+}
+
+// Parse a model reply like "2, 4, 1, 3" into a zero-based order. Returns null
+// unless the numbers are exactly a permutation of 1..n.
+export function parseTileOrder(raw, n) {
+  const nums = (String(raw || '').match(/\d+/g) || []).map(Number);
+  if (nums.length !== n) return null;
+  if (new Set(nums).size !== n || nums.some(x => x < 1 || x > n)) return null;
+  return nums.map(x => x - 1);
 }

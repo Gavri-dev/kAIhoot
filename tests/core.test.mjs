@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
+import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
-import { isReasoningModel, normalizeReasoningEffort } from '../scripts/core/constants.js';
+import { applyFastMode, DEFAULT_MODEL, isReasoningModel, normalizeReasoningEffort, upgradeModelId } from '../scripts/core/constants.js';
 
 // These tests cover the matching behavior that tends to break when prompts,
 // selectors, or normalization rules change.
@@ -210,4 +210,55 @@ test('normalizeReasoningEffort: passes non-minimal efforts through unchanged', (
   assert.equal(normalizeReasoningEffort('gpt-6-luna', 'low'), 'low');
   assert.equal(normalizeReasoningEffort('gpt-6-astra', 'medium'), 'medium');
   assert.equal(normalizeReasoningEffort('gpt-6.1-terra', 'high'), 'high');
+});
+
+test('upgradeModelId: dead -> default, superseded -> successor, valid kept', () => {
+  assert.equal(upgradeModelId('', 'gpt-6.2-sol'), 'gpt-6.2-sol');
+  assert.equal(upgradeModelId('gpt-5', 'gpt-6.2-sol'), 'gpt-6.2-sol'); // deprecated
+  assert.equal(upgradeModelId('gpt-6.1-sol'), 'gpt-6.2-sol');           // superseded
+  assert.equal(upgradeModelId('gpt-6-astra'), 'gpt-6.2-astra');         // superseded
+  assert.equal(upgradeModelId('gpt-6-luna'), 'gpt-6-luna');             // still current
+  assert.equal(upgradeModelId('GPT-6.1-Sol'), 'gpt-6.2-sol');           // case-insensitive
+});
+
+test('applyFastMode toggles service_tier', () => {
+  assert.deepEqual(applyFastMode({ model: 'x' }, true), { model: 'x', service_tier: 'priority' });
+  assert.deepEqual(applyFastMode({ model: 'x' }, false), { model: 'x' });
+});
+
+test('parseTileOrder accepts only a full permutation of 1..n', () => {
+  assert.deepEqual(parseTileOrder('2, 4, 1, 3', 4), [1, 3, 0, 2]);
+  assert.equal(parseTileOrder('1, 2, 3', 4), null);  // wrong count
+  assert.equal(parseTileOrder('1, 2, 5', 3), null);  // out of range
+  assert.equal(parseTileOrder('1, 1, 2', 3), null);  // duplicate
+});
+
+test('computeTileOrder keeps symbol/hyphen tiles (strict pass)', () => {
+  assert.deepEqual(computeTileOrder('a-b', ['a', '-', 'b']), [0, 1, 2]);
+  assert.deepEqual(computeTileOrder('C++', ['C', '+', '+']), [0, 1, 2]);
+});
+
+test('computeTileOrder falls back to a loose pass for model separators', () => {
+  assert.deepEqual(computeTileOrder('A → B', ['A', 'B']), [0, 1]);
+});
+
+test('computeTileOrder drops blank tiles but keeps real indices', () => {
+  assert.deepEqual(computeTileOrder('ab', ['a', '', 'b']), [0, 2]);
+});
+
+test('parseMultiSelectResponse reads markdown / dotted verdicts', () => {
+  const choices = ['Alpha', 'Beta', 'Gamma'];
+  assert.deepEqual(parseMultiSelectResponse('**1**: YES\n2. no\n3) correct', choices), ['Alpha', 'Gamma']);
+});
+
+test('parseMultiSelectResponse throws when every option is NO', () => {
+  assert.throws(() => parseMultiSelectResponse('1: NO\n2: NO', ['A', 'B']));
+});
+
+test('validateAnswerSet accepts a literal symbol-only choice', () => {
+  assert.equal(validateAnswerSet(['+', '−', '×'], ['+']), true);
+});
+
+test('fuzzyScore boosts a CJK substring match', () => {
+  assert.ok(fuzzyScore('作業系統排程', '作業系統') >= 0.88);
 });

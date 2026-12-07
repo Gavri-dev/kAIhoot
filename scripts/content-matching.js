@@ -34,7 +34,11 @@
     if (wordsA.length === 0 || wordsB.length === 0) return 0;
     const overlap = wordsA.filter(word => wordsB.includes(word)).length;
     const wordScore = overlap / Math.max(wordsA.length, wordsB.length);
-    if (wordsA.length === 1 && wordsB.length === 1) return wordScore;
+    if (wordsA.length === 1 && wordsB.length === 1) {
+      // CJK/compact substring (e.g. "作業系統排程" contains "作業系統") still counts.
+      if (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a))) return Math.max(wordScore, 0.88);
+      return wordScore;
+    }
     if (a.includes(b) || b.includes(a)) return Math.max(wordScore, 0.88);
     return wordScore;
   }
@@ -46,6 +50,12 @@
   function validateAnswerSet(currentChoices, answers, isMultiSelect) {
     if (!Array.isArray(currentChoices) || currentChoices.length === 0) return true;
     if (!Array.isArray(answers) || answers.length === 0) return false;
+
+    // A literal choice match is never stale — check before normalizing, which
+    // erases symbol-only choices like "+" or "≥".
+    const rawKey = value => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const rawChoices = currentChoices.map(rawKey);
+    if (answers.every(answer => rawKey(answer) && rawChoices.includes(rawKey(answer)))) return true;
 
     const normalizedChoices = currentChoices.map(normalizeText).filter(Boolean);
     const normalizedAnswers = answers.map(normalizeText).filter(Boolean);
@@ -97,13 +107,21 @@
     return Math.round(fuzzyScore(a, b) * 100);
   }
 
+  // Strict pass keeps every tile's text (even hyphen/symbol-only); loose pass also
+  // drops punctuation and model separators ("A → B", "A，B"). Keep in sync with core/matching.js.
+  const TILE_NORM_STRICT = s => s.toLowerCase().replace(/\s/g, '');
+  const TILE_NORM_LOOSE = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
   function computeTileOrder(answer, tiles) {
-    const answerLower = String(answer || '').toLowerCase().replace(/[\s\-]/g, '');
-    // Keep each real tile's original index but drop empty/blank tiles so a stray
-    // blank element is never placed into the order and clicked.
-    const real = (tiles || [])
-      .map((tile, idx) => ({ idx, text: String(tile || '').toLowerCase().replace(/[\s\-]/g, '') }))
-      .filter(entry => entry.text.length > 0);
+    return tileOrderWith(answer, tiles, TILE_NORM_STRICT) || tileOrderWith(answer, tiles, TILE_NORM_LOOSE);
+  }
+
+  function tileOrderWith(answer, tiles, norm) {
+    const answerLower = norm(String(answer || ''));
+    // Drop blank tiles but give up if normalizing would erase a real one.
+    const all = (tiles || []).map((tile, idx) => ({ idx, blank: !String(tile || '').trim(), text: norm(String(tile || '')) }));
+    if (all.some(entry => !entry.blank && !entry.text)) return null;
+    const real = all.filter(entry => entry.text.length > 0);
 
     const used = new Set();
     const order = [];

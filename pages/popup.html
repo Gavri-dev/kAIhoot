@@ -38,6 +38,7 @@
       <div class="toggle-row"><span>Pin: show crosshair</span><label class="toggle"><input type="checkbox" id="pinHighlight" aria-label="Pin: show crosshair" checked><span class="toggle-track"></span></label></div>
       <div class="toggle-row"><span>Pin: auto-place</span><label class="toggle"><input type="checkbox" id="pinAutoclick" aria-label="Pin: auto-place"><span class="toggle-track"></span></label></div>
       <div class="pin-note">Pin placement can be approximate, so suggest-only is recommended.</div>
+      <div class="toggle-row"><span>Fast mode</span><label class="toggle"><input type="checkbox" id="fastMode" aria-label="Fast mode"><span class="toggle-track"></span></label></div>
       <div class="toggle-row"><span>Silent mode</span><label class="toggle"><input type="checkbox" id="silent" aria-label="Silent mode"><span class="toggle-track"></span></label></div>
       <div class="slider-row">
         <div class="slider-header">
@@ -63,14 +64,14 @@
             <label class="field-label">Model</label>
             <select id="openaiModel" class="field-select" aria-label="OpenAI Model">
               <optgroup label="Fast &amp; cheap">
-                <option value="gpt-6-luna" selected>gpt-6-luna</option>
+                <option value="gpt-6-luna">gpt-6-luna</option>
               </optgroup>
               <optgroup label="Balanced">
+                <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
                 <option value="gpt-6.1-terra">gpt-6.1-terra</option>
-                <option value="gpt-6.1-sol">gpt-6.1-sol</option>
               </optgroup>
               <optgroup label="Smartest">
-                <option value="gpt-6-astra">gpt-6-astra</option>
+                <option value="gpt-6.2-astra">gpt-6.2-astra</option>
               </optgroup>
             </select>
           </div>
@@ -78,12 +79,12 @@
             <label class="field-label">Vision model</label>
             <select id="openaiVisionModel" class="field-select" aria-label="Vision Model">
               <optgroup label="Recommended">
-                <option value="gpt-6.1-terra" selected>gpt-6.1-terra</option>
+                <option value="gpt-6.2-sol" selected>gpt-6.2-sol</option>
+                <option value="gpt-6.1-terra">gpt-6.1-terra</option>
                 <option value="gpt-6-luna">gpt-6-luna</option>
               </optgroup>
               <optgroup label="Smartest">
-                <option value="gpt-6.1-sol">gpt-6.1-sol</option>
-                <option value="gpt-6-astra">gpt-6-astra</option>
+                <option value="gpt-6.2-astra">gpt-6.2-astra</option>
               </optgroup>
             </select>
           </div>

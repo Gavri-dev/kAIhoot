@@ -1,7 +1,7 @@
 // Shared defaults and thresholds. Popup and service worker both import these.
 
-export const DEFAULT_MODEL = 'gpt-6-luna';
-export const DEFAULT_VISION_MODEL = 'gpt-6.1-terra';
+export const DEFAULT_MODEL = 'gpt-6.2-sol';
+export const DEFAULT_VISION_MODEL = 'gpt-6.2-sol';
 export const DEPRECATED_MODELS = new Set([
   // Legacy models retired before the GPT-6 era.
   'gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo', 'gpt-4-turbo',
@@ -13,6 +13,31 @@ export const DEPRECATED_MODELS = new Set([
   'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano',
   'gpt-5.1'
 ]);
+
+// Still-working models that a newer release supersedes. A stored id here is
+// bumped to its successor so returning users ride the current model instead of
+// being pinned to an older one. (Dead models go in DEPRECATED_MODELS above and
+// fall back to the default instead.)
+export const MODEL_UPGRADES = {
+  'gpt-6.1-sol': 'gpt-6.2-sol',
+  'gpt-6-astra': 'gpt-6.2-astra'
+};
+
+// Normalize a stored model id: dead or empty -> fallback, superseded -> successor,
+// otherwise keep the user's choice.
+export function upgradeModelId(model, fallback = DEFAULT_MODEL) {
+  const normalized = String(model || '').trim().toLowerCase();
+  if (!normalized || DEPRECATED_MODELS.has(normalized)) return fallback;
+  return MODEL_UPGRADES[normalized] || normalized;
+}
+
+// Fast mode routes the request through OpenAI's priority service tier (lower
+// latency, higher cost). Mutates and returns the request body for convenience.
+export function applyFastMode(body, fastMode) {
+  if (fastMode && body && typeof body === 'object') body.service_tier = 'priority';
+  return body;
+}
+
 export const MIN_TEXT_MATCH_SCORE = 0.85;
 
 // A "classic" (non-reasoning) model takes temperature + max_tokens + a system

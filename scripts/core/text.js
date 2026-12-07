@@ -43,8 +43,16 @@ export function fuzzyScore(a, b) {
   const overlap = wordsA.filter(word => wordsB.includes(word)).length;
   const wordScore = overlap / Math.max(wordsA.length, wordsB.length);
 
-  // A single word that only partially overlaps is usually too risky to trust.
-  if (wordsA.length === 1 && wordsB.length === 1) return wordScore;
+  // A single token that shares no exact words can still be a CJK/compact
+  // substring (e.g. "作業系統排程" contains "作業系統"): allow the substring boost
+  // when both sides are at least 2 chars, otherwise a one-token mismatch is too
+  // risky to trust.
+  if (wordsA.length === 1 && wordsB.length === 1) {
+    if (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a))) {
+      return Math.max(wordScore, 0.88);
+    }
+    return wordScore;
+  }
 
   if (a.includes(b) || b.includes(a)) return Math.max(wordScore, 0.88);
   return wordScore;

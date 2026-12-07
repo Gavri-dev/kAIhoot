@@ -1,7 +1,7 @@
 // kAIhoot - OpenAI integration
 
-import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort } from './core/constants.js';
-import { parseMultiSelectResponse, parsePinCoordinates, selectBestChoice, snapSliderValue } from './core/matching.js';
+import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort } from './core/constants.js';
+import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue } from './core/matching.js';
 import { getApiKey } from './core/storage.js';
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
@@ -28,13 +28,74 @@ function classifyOpenAIError(prefix, status, errMsg, model) {
 }
 
 async function getOpenAISettings() {
-  const sync = await chrome.storage.sync.get(['openaiModel', 'openaiVisionModel']);
+  const sync = await chrome.storage.sync.get(['openaiModel', 'openaiVisionModel', 'fastMode']);
   const apiKey = await getApiKey();
   return {
     apiKey,
     model: (sync.openaiModel || DEFAULT_MODEL).trim() || DEFAULT_MODEL,
-    visionModel: (sync.openaiVisionModel || DEFAULT_VISION_MODEL).trim() || DEFAULT_VISION_MODEL
+    visionModel: (sync.openaiVisionModel || DEFAULT_VISION_MODEL).trim() || DEFAULT_VISION_MODEL,
+    fastMode: !!sync.fastMode
   };
+}
+
+async function isFastModeEnabled() {
+  const { fastMode } = await chrome.storage.sync.get(['fastMode']);
+  return !!fastMode;
+}
+
+// Single POST path for every call: applies Fast mode, times out, retries on
+// 429/5xx, and transparently drops service_tier if the model rejects it.
+async function postOpenAI(apiKey, body, { timeoutMs = API_TIMEOUT_MS, retries = 0, prefix = 'OpenAI', model = body?.model, fastMode } = {}) {
+  const useFast = fastMode ?? await isFastModeEnabled();
+  const payload = applyFastMode({ ...body }, useFast);
+
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) log('Retry attempt', attempt);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(OPENAI_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+
+      if (resp.ok) return await resp.json();
+
+      if ((resp.status === 429 || resp.status >= 500) && attempt < retries) {
+        await new Promise(r => setTimeout(r, Math.min(1000 * 2 ** attempt, 4000) * (0.5 + Math.random() * 0.5)));
+        continue;
+      }
+
+      let errMsg;
+      try { errMsg = (await resp.json())?.error?.message || `HTTP ${resp.status}`; }
+      catch { errMsg = `HTTP ${resp.status}`; }
+
+      // Priority tier not available on this model/account — retry as a normal
+      // request. Dropping the tier isn't a transient retry, so don't spend one
+      // (this matters for calls made with retries: 0, like vision/pin).
+      if (resp.status === 400 && payload.service_tier && /service_tier|priority/i.test(errMsg)) {
+        warn(`Model "${model}" rejected service_tier — retrying without Fast mode`);
+        delete payload.service_tier;
+        attempt--;
+        continue;
+      }
+
+      throw classifyOpenAIError(prefix, resp.status, errMsg, model);
+    } catch (err) {
+      clearTimeout(timeout);
+      lastError = err.name === 'AbortError' ? new Error(`${prefix} request timed out (${Math.round(timeoutMs / 1000)}s)`) : err;
+      if (attempt < retries) {
+        await new Promise(r => setTimeout(r, Math.min(1000 * 2 ** attempt, 4000) * (0.5 + Math.random() * 0.5)));
+        continue;
+      }
+      throw lastError;
+    }
+  }
+  throw lastError ?? new Error(`${prefix} call failed after all retries`);
 }
 
 // --- Single-answer questions ---
@@ -97,8 +158,8 @@ export async function answerMultiSelect(title, choices, imageUrl) {
     : '';
 
   const data = await callOpenAI(apiKey, model, prompt, {
-    systemPrompt: 'You are a quiz-answering engine with strong general knowledge. For multi-select questions, evaluate EACH option independently. Mark YES only for options that directly and correctly answer the question. An option that is real but not relevant to what the question asks should be marked NO. Format: NUMBER:YES or NUMBER:NO, one per line.' + needImageHint,
-    maxTokens: 120,
+    systemPrompt: 'You are a quiz-answering engine with strong general knowledge. For multi-select questions, evaluate EACH option independently and carefully. Mark YES for EVERY option that directly and correctly answers the question (typically 2 or more, occasionally 1 or all). An option that is false or irrelevant should be marked NO. Format: NUMBER:YES or NUMBER:NO, one per line, no extra text.' + needImageHint,
+    maxTokens: 1000,
     reasoningEffort: 'low'
   });
 
@@ -121,9 +182,21 @@ export async function answerMultiSelect(title, choices, imageUrl) {
     log(`Multi-select parsed -> ${JSON.stringify(result)}`);
     return result;
   } catch (parseErr) {
-    warn(`Multi-select parse failed: ${parseErr.message} - single answer fallback`);
-    const single = await answerTextFallback(title, choices, apiKey, model);
-    return [single];
+    warn(`Multi-select parse failed (${parseErr.message}) — retrying once`);
+    try {
+      const retryData = await callOpenAI(apiKey, model, prompt, {
+        systemPrompt: 'Evaluate each numbered option and output ONLY lines of NUMBER:YES or NUMBER:NO.',
+        maxTokens: 1000,
+        reasoningEffort: 'low'
+      });
+      const retryResult = parseMultiSelectResponse((retryData?.choices?.[0]?.message?.content || '').trim(), choices);
+      log(`Multi-select retry parsed -> ${JSON.stringify(retryResult)}`);
+      return retryResult;
+    } catch (retryErr) {
+      warn(`Multi-select retry failed: ${retryErr.message} - single answer fallback`);
+      const single = await answerTextFallback(title, choices, apiKey, model);
+      return [single];
+    }
   }
 }
 
@@ -182,35 +255,7 @@ Example: 65.0,40.0`;
     body.temperature = 0.1;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
-  let resp;
-  try {
-    resp = await fetch(OPENAI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-  } catch (err) {
-    clearTimeout(timeout);
-    if (err.name === 'AbortError') throw new Error('OpenAI Vision request timed out (30s)');
-    throw err;
-  }
-  clearTimeout(timeout);
-
-  if (!resp.ok) {
-    let errMsg;
-    try {
-      const e = await resp.json();
-      errMsg = e?.error?.message || `HTTP ${resp.status}`;
-    } catch {
-      errMsg = `HTTP ${resp.status}`;
-    }
-    throw classifyOpenAIError('OpenAI Vision', resp.status, errMsg, visionModel);
-  }
-
-  const data = await resp.json();
+  const data = await postOpenAI(apiKey, body, { timeoutMs: 30000, prefix: 'OpenAI Vision', model: visionModel });
   const raw = (data?.choices?.[0]?.message?.content || '').trim();
   log(`Vision response:\n${raw}`);
 
@@ -231,7 +276,7 @@ export async function answerOpenEndedQuestion(title, imageUrl) {
 
   const data = await callOpenAI(apiKey, model, prompt, {
     systemPrompt: 'You answer quiz questions with short, precise answers. Your answer must be 20 characters or fewer. For fill-in-the-blank questions, give the single most expected word or phrase that completes the sentence. Think like a student answering a classroom quiz. Give only the answer - no explanation.' + needImageHint,
-    maxTokens: 24,
+    maxTokens: 64, // 20 CJK characters can cost well over 24 tokens
     reasoningEffort: 'medium'
   });
 
@@ -245,7 +290,7 @@ export async function answerOpenEndedQuestion(title, imageUrl) {
   // Strip quotes, markdown bold/italic/code, trailing punctuation, common prefixes
   answer = answer.replace(/^["'`*_]+|["'`*_]+$/g, '');
   answer = answer.replace(/^(?:the answer is|answer:|it'?s)\s*/i, '');
-  answer = answer.replace(/[.!]$/, '');
+  answer = answer.replace(/[.!。！]$/, '');
   answer = answer.trim();
   if (answer.length > 20) answer = answer.substring(0, 20);
   if (!answer) throw new Error('Empty answer from AI');
@@ -318,18 +363,24 @@ export async function answerJumbleQuestion(title, tiles) {
   if (!apiKey) throw new Error('No OpenAI API key configured.');
   if (!tiles || tiles.length === 0) throw new Error('No jumble tiles provided.');
 
-  const tileList = tiles.map(t => `"${t}"`).join(', ');
-  const prompt = `Question: ${title}\n\nThe answer is formed by arranging these tiles in the correct order: ${tileList}\n\nYou must use ALL tiles exactly once. What word or phrase do these tiles spell when arranged correctly to answer the question?\nReply with ONLY the answer word/phrase. Nothing else.`;
+  // Ask for the tile ORDER (numbers), not free text: a free-text phrase picks up
+  // separators or paraphrase the tiles don't contain and can't be mapped back.
+  const numbered = tiles.map((t, i) => `${i + 1}) ${t}`).join('\n');
+  const prompt = `Question: ${title}\n\nArrange ALL of these tiles (each exactly once) into the correct order:\n${numbered}\n\nReply with ONLY the tile numbers in the correct order, comma-separated (e.g. 2,4,1,3). Nothing else.`;
   const useModel = model.includes('nano') ? DEFAULT_MODEL : model;
 
   const data = await callOpenAI(apiKey, useModel, prompt, {
-    systemPrompt: 'You are a quiz expert. Given shuffled tiles that form a word/phrase, determine the correct answer. Reply with ONLY the answer word or phrase. No explanation, no quotes.',
-    maxTokens: 50
+    systemPrompt: 'You are a quiz expert. Given numbered shuffled tiles, output the correct order as tile numbers. Reply with ONLY comma-separated numbers. No explanation.',
+    maxTokens: 16 + tiles.length * 4,
+    reasoningEffort: 'low'
   });
 
-  const raw = (data?.choices?.[0]?.message?.content || '').trim().replace(/^["']|["']$/g, '');
-  log(`Jumble answer: "${raw}"`);
-  return raw;
+  const raw = (data?.choices?.[0]?.message?.content || '').trim();
+  const order = parseTileOrder(raw, tiles.length) || computeTileOrder(raw, tiles);
+  if (!order) throw new Error(`Could not parse jumble order: "${raw.slice(0, 80)}"`);
+  const answer = order.map(i => tiles[i]).join(' ');
+  log(`Jumble order: ${order.map(i => i + 1).join(',')} -> "${answer}"`);
+  return answer;
 }
 
 // --- Text fallback ---
@@ -378,52 +429,9 @@ async function callOpenAI(apiKey, model, userPrompt, opts = {}) {
     if (stop) body.stop = stop;
   }
 
-  let lastError;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) log('Retry attempt', attempt);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-    try {
-      const resp = await fetch(OPENAI_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      clearTimeout(timeout);
-
-      if (resp.ok) {
-        const data = await resp.json();
-        log(`Response: "${(data?.choices?.[0]?.message?.content || '').trim()}"`);
-        return data;
-      }
-
-      if ((resp.status === 429 || resp.status >= 500) && attempt < MAX_RETRIES) {
-        const backoff = Math.min(1000 * 2 ** attempt, 4000) * (0.5 + Math.random() * 0.5);
-        await new Promise(r => setTimeout(r, backoff));
-        continue;
-      }
-
-      let errMsg;
-      try {
-        const e = await resp.json();
-        errMsg = e?.error?.message || `HTTP ${resp.status}`;
-      } catch {
-        errMsg = `HTTP ${resp.status}`;
-      }
-      throw classifyOpenAIError('OpenAI', resp.status, errMsg, model);
-    } catch (err) {
-      clearTimeout(timeout);
-      lastError = err.name === 'AbortError' ? new Error('OpenAI request timed out') : err;
-      if (attempt < MAX_RETRIES) {
-        await new Promise(r => setTimeout(r, Math.min(1000 * 2 ** attempt, 4000) * (0.5 + Math.random() * 0.5)));
-        continue;
-      }
-      throw lastError;
-    }
-  }
-
-  throw lastError ?? new Error('OpenAI call failed after all retries');
+  const data = await postOpenAI(apiKey, body, { retries: MAX_RETRIES });
+  log(`Response: "${(data?.choices?.[0]?.message?.content || '').trim()}"`);
+  return data;
 }
 
 // --- Vision helpers (NEED_IMAGE fallback) ---
@@ -449,31 +457,7 @@ async function callVision(apiKey, visionModel, systemPrompt, textPrompt, imageUr
     body.temperature = 0.1;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let resp;
-  try {
-    resp = await fetch(OPENAI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(body),
-      signal: controller.signal
-    });
-  } catch (err) {
-    clearTimeout(timer);
-    if (err.name === 'AbortError') throw new Error('Vision request timed out');
-    throw err;
-  }
-  clearTimeout(timer);
-
-  if (!resp.ok) {
-    let errMsg;
-    try { const e = await resp.json(); errMsg = e?.error?.message || `HTTP ${resp.status}`; }
-    catch { errMsg = `HTTP ${resp.status}`; }
-    throw classifyOpenAIError('OpenAI Vision', resp.status, errMsg, visionModel);
-  }
-
-  const data = await resp.json();
+  const data = await postOpenAI(apiKey, body, { timeoutMs, prefix: 'OpenAI Vision', model: visionModel });
   return (data?.choices?.[0]?.message?.content || '').trim();
 }
 
