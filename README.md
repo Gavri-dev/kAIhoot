@@ -21,16 +21,16 @@
 
 </div>
 
-##  • Table of Contents
+##  Table of Contents
 
 | | |
-| --- | --- |
+|---|---|
 | [ What Makes This Different](#-what-makes-this-different) | [ How It Works](#️-how-it-works) |
 | [ Supported Question Types](#-supported-question-types) | [ Privacy](#-privacy) |
 | [ Installation](#️-installation) | [ API Cost](#-api-cost) |
 | [ Settings](#️-settings) | [ Troubleshooting](#-troubleshooting) |
 
-##  • What Makes This Different
+##  What Makes This Different
 
 Most Kahoot tools only handle basic multiple-choice. Some need the Quiz ID beforehand. Others are paywalled or use a shared server that gets rate-limited.
 
@@ -49,20 +49,21 @@ kAIhoot works on **every** question type Kahoot offers, answers in real-time dur
 | Works on custom quizzes | ✅ | ✅ | ❌ |
 | No Quiz ID needed | ✅ | ✅ | ❌ |
 | Bring your own API key | ✅ | ❌ | ❌ |
-| GPT-5 support | ✅ | ❌ | ❌ |
+| Latest GPT-6 models | ✅ | ❌ | ❌ |
+| Works in any language (incl. CJK) | ✅ | ❌ | ❌ |
 | Answer delay (stealth) | ✅ | ✅ | ✅ |
 | Silent mode | ✅ | ✅ | ❌ |
 | Free & open source | ✅ | ❌ | ❌ |
 
-##  • Supported Question Types
+##  Supported Question Types
 
 **Multiple Choice & True/False** - Reads the question and all choices from the WebSocket, sends to GPT, highlights and clicks the correct answer. Handles image-based choices by reading `aria-label` attributes.
 
-**Multi-Select** - Evaluates each option independently with a YES/NO per-option prompt. Filters out fabricated or nonsensical choices and selects all correct answers (typically 2-4 out of the options).
+**Multi-Select** - Evaluates each option independently with a YES/NO per-option prompt, with tolerant parsing of the model's reply and a retry if it comes back malformed. Filters out fabricated or rejected choices, verifies the page's selection matches, and submits all correct answers (typically 2-4 out of the options).
 
 **Pin-It (Map & Image Questions)** - Sends the image to the vision model with a step-by-step spatial reasoning prompt. The AI describes what it sees, finds visible landmarks, and estimates coordinates relative to them. Works with any image - world maps, regional maps, photos, diagrams, floor plans. Places the pin via SVG coordinate injection. No other Kahoot tool does this.
 
-**Jumble (Reorder)** - Reads shuffled tiles, asks GPT for the correct order, computes the tile permutation, then reorders through React fiber tree manipulation and drag-click simulation.
+**Jumble (Reorder)** - Reads the shuffled tiles and asks GPT for the correct order *as tile numbers*, then rebuilds the answer from the tiles themselves so it always maps back to the board - even when tiles are hyphens, symbols, or non-Latin text. Reorders through React fiber tree manipulation with a drag-click fallback.
 
 **Slider (Numeric)** - Asks GPT the factual question, snaps the answer to the nearest valid step value using offset math (`min + round((value - min) / step) * step`), sends the WS answer during the loading animation, then sets the visual slider and clicks submit. Handles negative ranges too.
 
@@ -70,7 +71,7 @@ kAIhoot works on **every** question type Kahoot offers, answers in real-time dur
 
 **Image-Based Questions (Vision Fallback)** - When any question has an attached image containing critical content (code snippets, diagrams, equations, graphs), the text model automatically detects that it can't answer without seeing the image and retries with the vision model. Works across all question types and languages — no hardcoded keyword detection.
 
-##  • Installation
+##  Installation
 
 ### Step 1: Download the extension
 
@@ -114,7 +115,7 @@ The extension needs an OpenAI API key to work. This is what lets it talk to GPT.
 2. Click on **kAIhoot** to open the popup
 3. Click **"API Configuration"** to expand the settings panel
 4. Paste your API key into the **"API Key"** field
-5. Leave the model as `gpt-5-mini` (fastest and cheapest option). You can change it later
+5. Leave the model as `gpt-6.2-sol` (the balanced default - fast, cheap, and vision-capable). You can change it later
 6. Click **Save**
 7. The status should change from "No key" to "Connected"
 
@@ -126,7 +127,7 @@ The extension needs an OpenAI API key to work. This is what lets it talk to GPT.
 
 That's it. If you want the extension to wait before answering (so it doesn't look suspicious), drag the **Answer Delay** slider in the popup to add a few seconds of wait time.
 
-##  • Settings
+##  Settings
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -135,11 +136,12 @@ That's it. If you want the extension to wait before answering (so it doesn't loo
 | Pin: Show Crosshair | ✅ On | Shows a crosshair where the pin should go |
 | Pin: Auto-Place | ❌ Off | Automatically places the pin (off by default since pin accuracy can vary) |
 | Answer Delay | Off | Wait 0-30 seconds before answering (shows a countdown) |
+| Fast Mode | ❌ Off | Routes requests through OpenAI's priority service tier for lower latency (costs a bit more; falls back automatically if the model doesn't support it) |
 | Silent Mode | ❌ Off | Hides all on-screen indicators (status badge, timer, highlights) |
-| Model | `gpt-5-mini` | Dropdown with all available models, grouped by speed/intelligence |
-| Vision Model | `gpt-4.1` | Model used for pin-it and image-dependent questions |
+| Model | `gpt-6.2-sol` | Dropdown with all available models, grouped by speed/intelligence. Superseded model ids auto-upgrade to their current successor |
+| Vision Model | `gpt-6.2-sol` | Model used for pin-it and image-dependent questions |
 
-##  • How It Works
+##  How It Works
 
 When you join a Kahoot game, the extension intercepts the WebSocket connection between your browser and Kahoot's servers. Every time a new question gets sent to your client, kAIhoot grabs it before the UI even renders, sends it to OpenAI, and uses the response to answer automatically.
 
@@ -174,15 +176,17 @@ When you join a Kahoot game, the extension intercepts the WebSocket connection b
 
 Questions get sent to AI the instant they arrive via WebSocket, during the loading animation. Slider and jumble answers are submitted via WS before the UI is even interactive. Pin placement polls the SVG at 100ms intervals instead of waiting for buffers.
 
-##  • Privacy
+Every answer is tagged with its question id, so an answer that arrives late (for example right after a new question with identical choices) is dropped instead of being applied to the wrong question. The extension also tracks the Kahoot server's acknowledgement of each answer packet, so the status badge reports what really happened - **Answered**, **Rejected**, **Sent (unconfirmed)**, or **Not submitted** - rather than blindly claiming success.
+
+##  Privacy
 
 Your API key is stored locally in `chrome.storage.local` and only ever sent to OpenAI. There's no backend, no analytics, no telemetry, no data collection. The extension only requests permissions for `storage`, `kahoot.it`, and `api.openai.com`.
 
-##  • API Cost
+##  API Cost
 
-A typical 20-question game on `gpt-5-mini` costs about $0.01-0.03. Questions that use the vision model (pin-it and image-dependent questions) cost a bit more (~$0.02 each). $5 of OpenAI credit will last you a very long time.
+A typical 20-question game on `gpt-6.2-sol` costs only a few cents. Questions that use the vision model (pin-it and image-dependent questions) cost a bit more. Fast mode and the smartest model (`gpt-6.2-astra`) cost more per request, so leave them off for casual games. $5 of OpenAI credit will last you a very long time.
 
-##  • Troubleshooting
+##  Troubleshooting
 
 **Extension doesn't activate / no status badge appears**
 - Make sure you're on `kahoot.it` (not `kahoot.com` or `create.kahoot.com`)
@@ -195,7 +199,7 @@ A typical 20-question game on `gpt-5-mini` costs about $0.01-0.03. Questions tha
 
 **Answers are wrong or empty**
 - Check that your OpenAI account has credit at [platform.openai.com/settings/organization/billing](https://platform.openai.com/settings/organization/billing)
-- Try switching to a smarter model from the dropdown (like `gpt-5` or `gpt-5.4`) for harder questions
+- Try switching to a smarter model from the dropdown (like `gpt-6.2-astra`) for harder questions
 
 **Extension doesn't answer some question types**
 - The host might have disabled "Show questions & answers on players' devices"
@@ -204,11 +208,11 @@ A typical 20-question game on `gpt-5-mini` costs about $0.01-0.03. Questions tha
 **"manifest.json" error when loading**
 - You probably selected the wrong folder. Make sure you pick the folder that has `manifest.json` directly inside it, not a parent folder or a subfolder
 
-##  • Tested With
+##  Tested With
 
-Standard quiz (4-choice), true/false, multi-select (2-4 correct), pin-it with world maps and custom images, jumble (3-8 tiles), slider with numeric ranges (including negative values), open-ended with character limits, image-based answer choices, and image-dependent questions (code in images, diagrams, equations). Also works with mixed-type quizzes. Surveys and polls are auto-skipped since they're non-scored.
+Standard quiz (4-choice), true/false, multi-select (2-4 correct), pin-it with world maps and custom images, jumble (3-8 tiles), slider with numeric ranges (including negative values), open-ended with character limits, image-based answer choices, and image-dependent questions (code in images, diagrams, equations). Also works with mixed-type quizzes and non-English games (including Chinese / CJK). Surveys and polls are auto-skipped since they're non-scored.
 
-##  • Credits
+##  Credits
 
 Built by [@Gavri-dev](https://github.com/Gavri-dev). Originally based on [QuizGPT](https://github.com/im23b-busere/QuizGPT) by [@im23b-busere](https://github.com/im23b-busere) (MIT License). Extended with full question type coverage, vision AI, React DOM manipulation, WS-first submission, and a lot of speed/robustness work.
 
@@ -216,7 +220,7 @@ Built by [@Gavri-dev](https://github.com/Gavri-dev). Originally based on [QuizGP
 
 Educational and research purposes only. Demonstrates how browser extensions can interact with web applications through WebSocket interception and DOM manipulation. Not affiliated with Kahoot! or OpenAI. Use responsibly.
 
-##  • License
+##  License
 
 [MIT](LICENSE) - do whatever you want, just keep the copyright notice.
 
