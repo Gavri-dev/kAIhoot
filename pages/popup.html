@@ -33,16 +33,16 @@
     <!-- Settings -->
     <div class="section">
       <div class="section-title">Settings</div>
-      <div class="toggle-row"><span>Highlight answers</span><label class="toggle"><input type="checkbox" id="highlight" aria-label="Highlight answers" checked><span class="toggle-track"></span></label></div>
-      <div class="toggle-row"><span>Auto-click</span><label class="toggle"><input type="checkbox" id="autoclick" aria-label="Auto-click" checked><span class="toggle-track"></span></label></div>
-      <div class="toggle-row"><span>Pin: show crosshair</span><label class="toggle"><input type="checkbox" id="pinHighlight" aria-label="Pin: show crosshair" checked><span class="toggle-track"></span></label></div>
-      <div class="toggle-row"><span>Pin: auto-place</span><label class="toggle"><input type="checkbox" id="pinAutoclick" aria-label="Pin: auto-place"><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Highlight answers<button type="button" class="help" data-tip="Outlines the correct answer right on the Kahoot screen so you can tap it yourself." aria-label="Highlight answers: outlines the correct answer on the Kahoot screen so you can tap it yourself.">?</button></span><label class="toggle"><input type="checkbox" id="highlight" aria-label="Highlight answers" checked><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Auto-click<button type="button" class="help" data-tip="Selects the answer for you automatically once it's found." aria-label="Auto-click: selects the answer for you automatically once it's found.">?</button></span><label class="toggle"><input type="checkbox" id="autoclick" aria-label="Auto-click" checked><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Pin: show crosshair<button type="button" class="help" data-tip="On pin-the-location questions, marks the suggested spot with a crosshair." aria-label="Pin show crosshair: on pin-the-location questions, marks the suggested spot with a crosshair.">?</button></span><label class="toggle"><input type="checkbox" id="pinHighlight" aria-label="Pin: show crosshair" checked><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Pin: auto-place<button type="button" class="help" data-tip="On pin questions, drops the pin for you. Placement can be approximate." aria-label="Pin auto-place: on pin questions, drops the pin for you; placement can be approximate.">?</button></span><label class="toggle"><input type="checkbox" id="pinAutoclick" aria-label="Pin: auto-place"><span class="toggle-track"></span></label></div>
       <div class="pin-note">Pin placement can be approximate, so suggest-only is recommended.</div>
-      <div class="toggle-row"><span>Fast mode</span><label class="toggle"><input type="checkbox" id="fastMode" aria-label="Fast mode"><span class="toggle-track"></span></label></div>
-      <div class="toggle-row"><span>Silent mode</span><label class="toggle"><input type="checkbox" id="silent" aria-label="Silent mode"><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Fast mode<button type="button" class="help" data-tip="Uses OpenAI's priority processing for quicker answers. May cost a little more per question." aria-label="Fast mode: uses OpenAI's priority processing for quicker answers; may cost a little more per question.">?</button></span><label class="toggle"><input type="checkbox" id="fastMode" aria-label="Fast mode"><span class="toggle-track"></span></label></div>
+      <div class="toggle-row"><span class="row-main">Silent mode<button type="button" class="help" data-tip="Hides every on-screen highlight and overlay — the bot works invisibly." aria-label="Silent mode: hides every on-screen highlight and overlay; the bot works invisibly.">?</button></span><label class="toggle"><input type="checkbox" id="silent" aria-label="Silent mode"><span class="toggle-track"></span></label></div>
       <div class="slider-row">
         <div class="slider-header">
-          <span id="delayLabel">Answer delay</span>
+          <span class="slider-label-group"><span id="delayLabel">Answer delay</span><button type="button" class="help" data-tip="Waits this long before answering, so responses don't look instant or bot-like." aria-label="Answer delay: waits before answering so responses don't look instant or bot-like.">?</button></span>
           <span class="slider-val" id="delayValue">Off</span>
         </div>
         <input type="range" id="answerDelay" class="slider" min="0" max="30" step="0.5" value="0" aria-labelledby="delayLabel" aria-valuetext="Off">
