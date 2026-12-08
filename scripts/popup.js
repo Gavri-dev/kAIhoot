@@ -3,6 +3,7 @@
 import { migrateApiKeyToLocal } from './core/storage.js';
 import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, upgradeModelId } from './core/constants.js';
 
+const popupScroll     = document.querySelector('.popup-scroll');
 const versionLabel    = document.getElementById('versionLabel');
 const apiStatus       = document.getElementById('apiStatus');
 const liveSection     = document.getElementById('liveSection');
@@ -131,6 +132,8 @@ function setOpenAICollapsed(collapsed) {
   openaiSection?.classList.toggle('hidden', collapsed);
   if (collapseArrow) collapseArrow.textContent = collapsed ? '▸' : '▾';
   toggleOpenAI?.setAttribute('aria-expanded', String(!collapsed));
+  // Only let the popup scroll while the drawer is open; closed, it sizes to fit.
+  popupScroll?.classList.toggle('drawer-open', !collapsed);
 }
 
 // --- Settings ---
