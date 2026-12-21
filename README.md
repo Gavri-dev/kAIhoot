@@ -16,6 +16,8 @@
 [![OpenAI](https://img.shields.io/badge/Powered_by-OpenAI-412991?style=for-the-badge&logo=openai&logoColor=white)](https://platform.openai.com/api-keys)
 [![Mobile](https://img.shields.io/badge/Mobile-iOS_%26_Android-10b981?style=for-the-badge&logo=android&logoColor=white)](mobile/README.md)
 
+**[Overview](#-what-makes-this-different)  ·  [Install](#️-installation)  ·  [📱 Mobile](mobile/README.md)  ·  [Settings](#️-settings)  ·  [License](LICENSE)  ·  [Troubleshooting](#-troubleshooting)**
+
 **No quiz ID needed · No paywall · No server · Bring your own API key · Works on any live game**
 
 > ⚠️ The host needs to have **"Show questions & answers on players' devices"** enabled in their Kahoot settings. This is on by default for most games. If the host turns it off, the extension won't have any question data to work with.
