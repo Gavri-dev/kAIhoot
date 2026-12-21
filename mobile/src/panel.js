@@ -321,7 +321,6 @@
     } catch (e) { if (force) setUpdBtn('', 'Check failed', null); }
   }
   $('ka-checkupd').addEventListener('click', () => { if (pendingDL) window.open(pendingDL, '_blank'); else checkUpdates(true); });
-  checkUpdates(false);
 
   KA.onUpdate((msg) => {
     if (!msg) return;

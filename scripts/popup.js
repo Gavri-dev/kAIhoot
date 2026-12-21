@@ -282,6 +282,5 @@ async function checkForUpdates(force = false) {
   const hasKey = await loadSettings();
   wireSettings();
   pollCurrentQuestion();
-  checkForUpdates();
   if (!hasKey) setOpenAICollapsed(false);
 })();
