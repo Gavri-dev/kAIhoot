@@ -183,6 +183,11 @@ export function parsePinCoordinates(raw) {
 
 export function snapSliderValue(value, sliderConfig = {}) {
   const { min, max, step } = sliderConfig;
+  // Reject non-numeric input outright: Number(null), Number('') and Number([])
+  // all coerce to 0, which would silently submit a bogus slider answer.
+  if ((typeof value !== 'number' && typeof value !== 'string') || (typeof value === 'string' && value.trim() === '')) {
+    throw new Error(`Invalid slider value: ${value}`);
+  }
   let next = Number(value);
   if (!Number.isFinite(next)) throw new Error(`Invalid slider value: ${value}`);
   if (Number.isFinite(min) && Number.isFinite(step) && step > 0) {

@@ -32,6 +32,21 @@ export function shortText(value, max = 60) {
   return text.length > max ? `${text.slice(0, Math.max(0, max - 3))}...` : text;
 }
 
+// True when `needle` (as words) appears as a contiguous run inside `haystack`
+// (as words): phrase containment at word boundaries. So "world war" is found in
+// "second world war", but "age" is NOT found in "center stage".
+function containsWordRun(haystack, needle) {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+  for (let i = 0; i + needle.length <= haystack.length; i += 1) {
+    let hit = true;
+    for (let j = 0; j < needle.length; j += 1) {
+      if (haystack[i + j] !== needle[j]) { hit = false; break; }
+    }
+    if (hit) return true;
+  }
+  return false;
+}
+
 export function fuzzyScore(a, b) {
   if (!a || !b) return 0;
   if (a === b) return 1;
@@ -54,6 +69,9 @@ export function fuzzyScore(a, b) {
     return wordScore;
   }
 
-  if (a.includes(b) || b.includes(a)) return Math.max(wordScore, 0.88);
+  const phraseContained = wordsA.length >= wordsB.length
+    ? containsWordRun(wordsA, wordsB)
+    : containsWordRun(wordsB, wordsA);
+  if (phraseContained) return Math.max(wordScore, 0.88);
   return wordScore;
 }

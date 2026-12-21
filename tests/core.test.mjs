@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
 import { applyFastMode, DEFAULT_MODEL, isReasoningModel, normalizeReasoningEffort, upgradeModelId } from '../scripts/core/constants.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 // These tests cover the matching behavior that tends to break when prompts,
 // selectors, or normalization rules change.
@@ -261,4 +264,99 @@ test('validateAnswerSet accepts a literal symbol-only choice', () => {
 
 test('fuzzyScore boosts a CJK substring match', () => {
   assert.ok(fuzzyScore('作業系統排程', '作業系統') >= 0.88);
+});
+
+// --- fuzzy matching edge cases and content/core mirror parity ---
+
+test('fuzzyScore does not boost a substring buried inside a word', () => {
+  // "age" lives inside "stage" but is not a word of "center stage".
+  assert.ok(fuzzyScore('center stage', 'age') < 0.85, `got ${fuzzyScore('center stage', 'age')}`);
+  assert.ok(fuzzyScore('station master', 'ion') < 0.85, `got ${fuzzyScore('station master', 'ion')}`);
+});
+
+test('fuzzyScore still boosts whole-word phrase containment', () => {
+  assert.ok(fuzzyScore('second world war', 'world war') >= 0.88);
+  assert.ok(fuzzyScore('new york city', 'new york') >= 0.88);
+});
+
+test('snapSliderValue rejects non-numeric input instead of coercing to 0', () => {
+  assert.throws(() => snapSliderValue(null, { min: 5, max: 20 }), /Invalid slider value/);
+  assert.throws(() => snapSliderValue('', { min: 5, max: 20 }), /Invalid slider value/);
+  assert.throws(() => snapSliderValue([], { min: 5, max: 20 }), /Invalid slider value/);
+  assert.throws(() => snapSliderValue('   ', { min: 5, max: 20 }), /Invalid slider value/);
+});
+
+test('snapSliderValue still accepts numeric strings', () => {
+  assert.equal(snapSliderValue('15', { min: 10, max: 20 }), 15);
+});
+
+// content-matching.js mirrors the core matching logic (content scripts can't
+// import ES modules). These guards fail the instant the mirror drifts from core.
+const _mirrorDir = dirname(fileURLToPath(import.meta.url));
+new Function(readFileSync(join(_mirrorDir, '../scripts/content-matching.js'), 'utf8'))();
+const _mirror = globalThis.kAIhootMatching;
+
+function refMatchScore(buttonText, answer) {
+  const a = normalizeText(buttonText);
+  const b = normalizeText(answer);
+  if (!a || !b) return 0;
+  if (a === b) return 100;
+  return Math.round(fuzzyScore(a, b) * 100);
+}
+
+test('content-matching mirror exposes the shared surface', () => {
+  assert.equal(typeof _mirror?.validateAnswerSet, 'function');
+  assert.equal(typeof _mirror?.matchScore, 'function');
+  assert.equal(typeof _mirror?.computeTileOrder, 'function');
+});
+
+test('content-matching mirror matches core validateAnswerSet', () => {
+  const cases = [
+    [['Paris', 'Rome'], ['Paris'], false],
+    [['New York', 'Boston'], ['York'], false],
+    [['Mercury', 'Venus', 'Mars'], ['Venus', 'Mars'], true],
+    [['Mercury', 'Venus', 'Mars'], ['Venus', 'Jupiter'], true],
+    [['Center stage', 'Backdrop'], ['age'], false],
+    [['+', '−', '×'], ['+'], false],
+    [['作業系統排程', '其他'], ['作業系統'], false],
+    [[], ['anything'], false],
+  ];
+  for (const [choices, answers, multi] of cases) {
+    assert.equal(
+      _mirror.validateAnswerSet(choices, answers, multi),
+      validateAnswerSet(choices, answers, multi),
+      `drift: ${JSON.stringify([choices, answers, multi])}`
+    );
+  }
+});
+
+test('content-matching mirror matches core matchScore', () => {
+  const pairs = [
+    ['Silicon', 'silicon'],
+    ['New York City', 'new york'],
+    ['Center stage', 'age'],
+    ['Second World War', 'World War'],
+    ['作業系統排程', '作業系統'],
+    ['C++', 'C'],
+  ];
+  for (const [x, y] of pairs) {
+    assert.equal(_mirror.matchScore(x, y), refMatchScore(x, y), `drift: "${x}" vs "${y}"`);
+  }
+});
+
+test('content-matching mirror matches core computeTileOrder', () => {
+  const cases = [
+    ['newyork', ['new', 'york']],
+    ['alphabet', ['pha', 'bet', 'al']],
+    ['xyz', ['a', 'b', 'c']],
+    ['ab', ['a', '', 'b']],
+    ['A → B', ['A', 'B']],
+  ];
+  for (const [answer, tiles] of cases) {
+    assert.deepEqual(
+      _mirror.computeTileOrder(answer, tiles),
+      computeTileOrder(answer, tiles),
+      `drift: ${JSON.stringify([answer, tiles])}`
+    );
+  }
 });

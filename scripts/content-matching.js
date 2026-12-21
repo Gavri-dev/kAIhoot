@@ -26,6 +26,20 @@
       .trim();
   }
 
+  // Word-boundary phrase containment (keep in sync with core/text.js): "world
+  // war" is found in "second world war", but "age" is NOT found in "center stage".
+  function containsWordRun(haystack, needle) {
+    if (needle.length === 0 || needle.length > haystack.length) return false;
+    for (let i = 0; i + needle.length <= haystack.length; i += 1) {
+      let hit = true;
+      for (let j = 0; j < needle.length; j += 1) {
+        if (haystack[i + j] !== needle[j]) { hit = false; break; }
+      }
+      if (hit) return true;
+    }
+    return false;
+  }
+
   function fuzzyScore(a, b) {
     if (!a || !b) return 0;
     if (a === b) return 1;
@@ -39,7 +53,10 @@
       if (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a))) return Math.max(wordScore, 0.88);
       return wordScore;
     }
-    if (a.includes(b) || b.includes(a)) return Math.max(wordScore, 0.88);
+    const phraseContained = wordsA.length >= wordsB.length
+      ? containsWordRun(wordsA, wordsB)
+      : containsWordRun(wordsB, wordsA);
+    if (phraseContained) return Math.max(wordScore, 0.88);
     return wordScore;
   }
 
