@@ -77,7 +77,7 @@ kAIhoot works on **every** question type Kahoot offers, answers in real-time dur
 
 ##  Installation
 
-> 📱 **On a phone?** kAIhoot also has a mobile userscript port (alpha) for iOS Safari and Android (Firefox) - see **[kAIhoot Mobile](mobile/README.md)**.
+> 📱 **On a phone?** kAIhoot also runs on **iOS and Android** as a userscript (alpha). Follow the **[mobile install guide](mobile/README.md#install)**, or grab the latest **[`kAIhoot-mobile.user.js`](https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js)** from [releases](https://github.com/Gavri-dev/kAIhoot/releases/latest).
 
 ### Step 1: Download the extension
 

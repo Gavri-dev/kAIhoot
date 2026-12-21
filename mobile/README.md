@@ -31,30 +31,30 @@ device. Treat it as experimental.
 ## Requirements
 
 - A userscript manager:
-  - iPhone or iPad: the Userscripts app for Safari (free, from the App Store).
-  - Android: Firefox with Tampermonkey or Violentmonkey. Chrome for Android
-    cannot run userscripts.
-- An OpenAI API key.
+  - iPhone or iPad: the [Userscripts](https://apps.apple.com/app/id1463298887) app for Safari (free, from the App Store).
+  - Android: Firefox with [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/) or [Violentmonkey](https://addons.mozilla.org/firefox/addon/violentmonkey/). Chrome for Android cannot run userscripts.
+- An OpenAI API key ([platform.openai.com/api-keys](https://platform.openai.com/api-keys)).
 
 ## Install
 
-### iPhone or iPad (Safari)
+Everything is a single file: **[`kAIhoot-mobile.user.js`](https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js)**, attached to every [release](https://github.com/Gavri-dev/kAIhoot/releases/latest). You just need a userscript manager to run it.
 
-1. Install the Userscripts app from the App Store, then enable it in Settings,
-   Safari, Extensions.
-2. Open the Userscripts app and allow it to run on kahoot.it (or on all websites).
-3. Create a new script, paste the contents of `dist/kAIhoot.user.js`, and save.
-4. Open kahoot.it, join a game, tap the kAIhoot button in the bottom right corner,
-   and paste your OpenAI key.
+### iPhone / iPad (Safari)
+
+1. Install **[Userscripts](https://apps.apple.com/app/id1463298887)** (free) from the App Store, then turn it on in **Settings > Safari > Extensions**.
+2. Open the Userscripts app and allow it to run on **kahoot.it** (or on all sites).
+3. Open **[the userscript](https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js)**, select all, and copy it. In the Userscripts app create a new script, paste it in, and save. *(iOS Safari cannot auto-install a `.user.js` link, so copy/paste is the way.)*
+4. Open [kahoot.it](https://kahoot.it), join a game, tap the kAIhoot button in the bottom-right, and paste your OpenAI key.
 
 ### Android (Firefox)
 
-1. Install Firefox for Android, then add Tampermonkey or Violentmonkey from the
-   add-ons menu.
-2. Open the raw `dist/kAIhoot.user.js` file from this repository. The manager will
-   offer to install it. You can also create a new script and paste the file
-   contents instead.
-3. Open kahoot.it, join a game, tap the kAIhoot button, and paste your OpenAI key.
+1. Install **Firefox for Android**, then add **[Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/)** or **[Violentmonkey](https://addons.mozilla.org/firefox/addon/violentmonkey/)** from the add-ons menu. *(Chrome for Android cannot run userscripts.)*
+2. Tap the download link, **[`kAIhoot-mobile.user.js`](https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js)**, and the manager opens an install page. Tap **Install**.
+3. Open [kahoot.it](https://kahoot.it), join a game, tap the kAIhoot button, and paste your OpenAI key.
+
+### Updating
+
+When a new version ships, install the latest **[`kAIhoot-mobile.user.js`](https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js)** again. Tampermonkey overwrites the old script; in the Userscripts app, paste over the existing one.
 
 ## Usage
 
