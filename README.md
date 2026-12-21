@@ -14,6 +14,7 @@
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest_V3-blue?style=for-the-badge&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![OpenAI](https://img.shields.io/badge/Powered_by-OpenAI-412991?style=for-the-badge&logo=openai&logoColor=white)](https://platform.openai.com/api-keys)
+[![Mobile](https://img.shields.io/badge/Mobile-iOS_%26_Android-10b981?style=for-the-badge&logo=android&logoColor=white)](mobile/README.md)
 
 **No quiz ID needed · No paywall · No server · Bring your own API key · Works on any live game**
 
