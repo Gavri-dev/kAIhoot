@@ -21,7 +21,7 @@
     width:58px;height:58px;border-radius:50%;background:#0f3d2e center/cover no-repeat;border:2px solid rgba(255,255,255,.14);
     box-shadow:0 8px 22px rgba(0,0,0,.45);cursor:pointer;padding:0;transition:transform .15s;touch-action:manipulation;}
   #ka-fab:active{transform:scale(.92);}
-  #ka-fab .dot{position:absolute;top:3px;right:3px;width:12px;height:12px;border-radius:50%;background:#6b7280;border:2px solid #0d1117;}
+  #ka-fab .dot{position:absolute;top:-5px;right:3px;width:13px;height:13px;border-radius:50%;background:#6b7280;border:2px solid #0d1117;}
   #ka-fab.ready .dot{background:#34d399;}
   #ka-fab.busy .dot{background:#fbbf24;animation:ka-pulse 1s infinite;}
   @keyframes ka-pulse{0%,100%{opacity:1}50%{opacity:.35}}
