@@ -1,0 +1,102 @@
+# kAIhoot Mobile (userscript)
+
+A userscript port of the kAIhoot Chrome extension that runs in mobile browsers
+through a userscript manager. It uses the same answer engine as the extension,
+repackaged into a single installable file. No Chrome extension is required.
+
+Not affiliated with Kahoot!. It uses your own OpenAI API key, stored only on your
+device.
+
+## Status
+
+Alpha. Runs on iOS Safari (the Userscripts app) and answers text based questions
+(multiple choice, true/false, multi-select); end-to-end answer submission on a real
+device is still being verified. Android (Firefox with Tampermonkey) and the visual
+question types (pin, slider, jumble, image) have not yet been verified on a real
+device. Treat it as experimental.
+
+## Requirements
+
+- A userscript manager:
+  - iPhone or iPad: the Userscripts app for Safari (free, from the App Store).
+  - Android: Firefox with Tampermonkey or Violentmonkey. Chrome for Android
+    cannot run userscripts.
+- An OpenAI API key.
+
+## Install
+
+### iPhone or iPad (Safari)
+
+1. Install the Userscripts app from the App Store, then enable it in Settings,
+   Safari, Extensions.
+2. Open the Userscripts app and allow it to run on kahoot.it (or on all websites).
+3. Create a new script, paste the contents of `dist/kAIhoot.user.js`, and save.
+4. Open kahoot.it, join a game, tap the kAIhoot button in the bottom right corner,
+   and paste your OpenAI key.
+
+### Android (Firefox)
+
+1. Install Firefox for Android, then add Tampermonkey or Violentmonkey from the
+   add-ons menu.
+2. Open the raw `dist/kAIhoot.user.js` file from this repository. The manager will
+   offer to install it. You can also create a new script and paste the file
+   contents instead.
+3. Open kahoot.it, join a game, tap the kAIhoot button, and paste your OpenAI key.
+
+## Usage
+
+- The kAIhoot button sits in the bottom right corner on kahoot.it. Tap it to open
+  the panel.
+- Enter your OpenAI key once under "API key and models". It is stored on your
+  device only.
+- With Auto-answer on, the bot selects answers during the game. With it off, the
+  answer is shown in the panel for you to pick yourself.
+- "Answer now" re-runs the current question on demand.
+- The dot on the button shows status: grey for idle, green for ready, amber while
+  working.
+
+## Privacy
+
+The API key is stored on the device by the userscript manager and is sent only to
+OpenAI. The only data that leaves the device is the question text, the answer
+choices, and any question image URL, sent to OpenAI to obtain an answer. There is
+no analytics and no third-party server.
+
+## Notes and limitations
+
+- The WebSocket hook must load before Kahoot opens its connection. The script runs
+  at document-start to handle this. On iOS, Safari can load extensions slightly
+  late on a cold start; if the first question is missed, later questions are still
+  handled because Kahoot sends each question over the socket. Opening kahoot.it
+  once before joining avoids this.
+- The OpenAI request uses GM_xmlhttpRequest with the `@connect api.openai.com`
+  grant to bypass the page's CORS policy. Some managers prompt once to allow the
+  request. Allow it.
+- Pin, slider, and jumble reuse the desktop DOM selectors and are not yet
+  confirmed against Kahoot's mobile layout. Text based questions are the most
+  reliable.
+- This is a personal answer assistant. Keep it as a userscript and do not
+  repackage it as an app.
+
+## Building from source
+
+The userscript is generated from the extension source in this repository. From
+this folder:
+
+```
+node build.mjs
+```
+
+The build reads the extension's `scripts` and `icons` from the parent directory,
+keeps the userscript version in step with `manifest.json`, writes
+`dist/kAIhoot.user.js`, and runs a syntax check on the output.
+
+Source files:
+
+- `src/header.txt` is the userscript metadata block.
+- `src/shim.js` maps the extension's storage and messaging to the userscript APIs
+  and routes the OpenAI request through GM_xmlhttpRequest.
+- `src/panel.js` is the in-page settings panel.
+- `build.mjs` is the bundler.
+
+For the Chrome extension and full documentation, see the [main project README](../README.md).
