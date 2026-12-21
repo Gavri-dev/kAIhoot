@@ -160,7 +160,7 @@ function showErrorToast(message) {
 }
 
 // Hash question title and choices together so retries do not double-send the same prompt.
-function questionHash(q) { return JSON.stringify({ t: q.title, c: q.choices }); }
+function questionHash(q) { return JSON.stringify({ t: q.title, c: q.choices, i: q.questionIndex }); }
 
 function broadcastToPopup(action, data = {}) {
   try { chrome.runtime.sendMessage({ action, ...data }).catch(() => {}); } catch (_) {}
@@ -339,7 +339,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
 
   if (!isPin && !isJumble && !isSlider && !isOpenEnded && (!Array.isArray(q.choices) || q.choices.length === 0)) return;
 
-  const incomingHash = questionHash({ title: q.title, choices: q.choices || [] });
+  const incomingHash = questionHash({ title: q.title, choices: q.choices || [], questionIndex: q.questionIndex });
   if (lastSentHash === incomingHash) {
     log('Dedup: skipping duplicate WS event for "' + q.title.slice(0, 40) + '"');
     return;
@@ -350,8 +350,10 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
     return;
   }
   lastSentTitle = q.title;
-  // Snapshot the game-state token so we can bail if a reset or a newer question
-  // supersedes us during the async DOM polling below.
+  // Bump the game-state token now (new distinct question) so a still-in-flight
+  // answer for the previous question is stale and can't click this one's buttons.
+  // A newer question mid-poll bumps it again; we detect that via myNonce and bail.
+  submitNonce++;
   const myNonce = submitNonce;
 
   loadingEndsAt = 0;
@@ -409,7 +411,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
     }
   }
 
-  const postPollHash = questionHash({ title: q.title, choices: q.choices || [] });
+  const postPollHash = questionHash({ title: q.title, choices: q.choices || [], questionIndex: q.questionIndex });
   if (lastSentHash === postPollHash) {
     log('Dedup: post-poll duplicate, skipping');
     lastSentTitle = null;
@@ -432,8 +434,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
   }
   lastBackendSendAt = Date.now();
 
-  currentQuestion = { title: q.title, choices: q.choices || [], type: q.type, imageUrl: q.imageUrl, ...(q.sliderConfig ? { sliderConfig: q.sliderConfig } : {}) };
-  submitNonce++;
+  currentQuestion = { title: q.title, choices: q.choices || [], type: q.type, imageUrl: q.imageUrl, questionIndex: q.questionIndex, ...(q.sliderConfig ? { sliderConfig: q.sliderConfig } : {}) };
   currentAnswer = null;
   packet = { sent: false, acked: false, rejected: false };
 

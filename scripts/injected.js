@@ -36,7 +36,10 @@
         const data = JSON.parse(event.data);
         const items = Array.isArray(data) ? data : [data];
         for (const item of items) {
-          if (item.clientId && !window.kahootClientId) window.kahootClientId = item.clientId;
+          // Always take the clientId from the CometD handshake reply; a reconnect
+          // issues a fresh handshake and the old id is dead (answers get rejected).
+          if (item.channel === '/meta/handshake' && item.clientId) window.kahootClientId = item.clientId;
+          else if (item.clientId && !window.kahootClientId) window.kahootClientId = item.clientId;
           if (item.data?.gameid && window.kahootGameId !== item.data.gameid) {
             window.kahootGameId = item.data.gameid;
             window.kahootQuestionIndex = 0;
