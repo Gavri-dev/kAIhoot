@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kAIhoot Mobile
 // @namespace    kaihoot.mobile
-// @version      3.6.1-mobile
+// @version      3.6.2-mobile
 // @description  AI-powered Kahoot answer assistant for mobile browsers, using your own OpenAI key. Not affiliated with Kahoot!.
 // @author       Gavri-dev
 // @match        https://kahoot.it/*
@@ -27,7 +27,7 @@
 
 'use strict';
 
-const KA_VERSION = "3.6.1-mobile";
+const KA_VERSION = "3.6.2-mobile";
 
 /* ================================================================
  * kAIhoot Mobile - runtime shim
