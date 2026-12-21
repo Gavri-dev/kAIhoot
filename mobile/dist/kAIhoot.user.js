@@ -3129,7 +3129,7 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
   .ka-root, .ka-root *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   #ka-fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2147483646;
     width:58px;height:58px;border-radius:50%;background:#0f3d2e center/cover no-repeat;border:2px solid rgba(255,255,255,.14);
-    box-shadow:0 8px 22px rgba(0,0,0,.45);cursor:pointer;overflow:hidden;padding:0;transition:transform .15s;touch-action:manipulation;}
+    box-shadow:0 8px 22px rgba(0,0,0,.45);cursor:pointer;padding:0;transition:transform .15s;touch-action:manipulation;}
   #ka-fab:active{transform:scale(.92);}
   #ka-fab .dot{position:absolute;top:3px;right:3px;width:12px;height:12px;border-radius:50%;background:#6b7280;border:2px solid #0d1117;}
   #ka-fab.ready .dot{background:#34d399;}
@@ -3210,7 +3210,6 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
   `;
   const style = document.createElement('style');
   style.textContent = css;
-  (document.head || document.documentElement).appendChild(style);
 
   const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
   const row = (id, label, sub) =>
@@ -3277,7 +3276,15 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
   `;
 
   const docEl = document.documentElement;
-  docEl.appendChild(backdrop); docEl.appendChild(sheet); docEl.appendChild(fab);
+  // Attach once <body> exists. At document-start (first cold load) the body isn't
+  // parsed yet; appending the UI to the bare <html> can fail to render until a
+  // refresh, so defer to DOMContentLoaded when the body isn't ready.
+  const mount = () => {
+    const root = document.body || docEl;
+    root.appendChild(style); root.appendChild(backdrop); root.appendChild(sheet); root.appendChild(fab);
+  };
+  if (document.body) mount();
+  else document.addEventListener('DOMContentLoaded', mount, { once: true });
 
   const $ = (id) => sheet.querySelector('#' + id);
   const mark = $('ka-mark'); if (mark) { if (LOGO) mark.src = LOGO; else mark.style.display = 'none'; }
