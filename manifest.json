@@ -25,7 +25,7 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.kahoot.it/*"
+        "https://*.kahoot.it/*"
       ],
       "js": [
         "scripts/content-matching.js",
@@ -42,7 +42,7 @@
         "scripts/injected.js"
       ],
       "matches": [
-        "*://*.kahoot.it/*"
+        "https://*.kahoot.it/*"
       ]
     }
   ],

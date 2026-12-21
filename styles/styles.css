@@ -169,6 +169,7 @@ body.popup-container { width: 320px; min-height: 100px; }
 .toggle input:focus-visible + .toggle-track { box-shadow: 0 0 0 2px #0e0e0e, 0 0 0 4px #10b981; }
 /* Inline help bubbles with hover/focus tooltips */
 .row-main, .slider-label-group { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.row-text { cursor: pointer; user-select: none; }
 .help {
   all: unset;
   box-sizing: border-box;

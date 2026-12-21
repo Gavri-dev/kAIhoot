@@ -1216,7 +1216,7 @@ async function solveSliderFromDOM(value, options) {
 // Mark the closest visible slider tick so suggest-only mode has something concrete to show.
 function highlightSliderMarker(targetValue) {
 
-  const markers = document.querySelectorAll('.spectrum__MarkerContainer-sc-1q4py3v-1, [data-functional-selector*="marker-container"]');
+  const markers = document.querySelectorAll('[class*="MarkerContainer"], [data-functional-selector*="marker-container"]');
   let bestMarker = null, bestDiff = Infinity;
 
   for (const m of markers) {
