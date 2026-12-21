@@ -249,7 +249,7 @@ async function checkForUpdates(force = false) {
     if (!force && fresh) {
       latest = cached.updLatest; url = cached.updUrl || RELEASES_PAGE;
     } else {
-      if (force && updateStatus) updateStatus.textContent = 'Checking…';
+      if (force && updateStatus) { updateStatus.className = 'update-status checking'; updateStatus.textContent = 'Checking…'; }
       const resp = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
@@ -258,7 +258,7 @@ async function checkForUpdates(force = false) {
       await chrome.storage.local.set({ updLatest: latest, updUrl: url, updCheckedAt: Date.now() });
     }
   } catch (_) {
-    if (force && updateStatus) updateStatus.textContent = 'Check failed';
+    if (force && updateStatus) { updateStatus.className = 'update-status stale'; updateStatus.textContent = 'Check failed'; }
     return;
   }
   const outdated = isUpdateAvailable(current, latest);
@@ -267,7 +267,10 @@ async function checkForUpdates(force = false) {
     updateBanner.href = url;
     updateBanner.classList.toggle('hidden', !outdated);
   }
-  if (force && updateStatus) updateStatus.textContent = outdated ? `v${latest} available` : 'Up to date';
+  if (force && updateStatus) {
+    updateStatus.className = 'update-status ' + (outdated ? 'stale' : 'ok');
+    updateStatus.textContent = outdated ? `Update available: v${latest}` : "You're up to date";
+  }
 }
 
 // --- Init ---

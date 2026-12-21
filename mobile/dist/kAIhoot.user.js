@@ -3255,9 +3255,13 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
   .ka-clear{background:transparent;color:#c2c8d0;border:1px solid #333942;}
   .ka-note{font-size:12px;color:#8b93a0;line-height:1.45;margin-top:10px;}
   .ka-update{display:block;margin:0 0 11px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;font-size:13px;font-weight:700;text-decoration:none;}
-  .ka-updrow{display:flex;align-items:center;gap:8px;padding:12px 2px 2px;}
-  .ka-updbtn{background:none;border:none;color:#9aa2af;font-size:13px;text-decoration:underline;cursor:pointer;padding:0;}
-  .ka-updstatus{font-size:12px;color:#8b93a0;}
+  .ka-updrow{display:flex;align-items:center;gap:10px;padding:12px 2px 2px;flex-wrap:wrap;}
+  .ka-updbtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cdd3db;font-size:13px;font-weight:600;cursor:pointer;padding:8px 14px;border-radius:999px;touch-action:manipulation;}
+  .ka-updbtn:active{background:rgba(255,255,255,.12);}
+  .ka-updstatus{font-size:13px;font-weight:700;}
+  .ka-updstatus.ok{color:#34d399;}
+  .ka-updstatus.stale{color:#f87171;}
+  .ka-updstatus.checking{color:#8b93a0;font-weight:500;}
   `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -3459,7 +3463,7 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
       if (!force && fresh) {
         latest = cached.updLatest;
       } else {
-        if (force && st) st.textContent = 'Checking...';
+        if (force && st) { st.className = 'ka-updstatus checking'; st.textContent = 'Checking...'; }
         const r = await gmFetch(REL_API, { headers: { Accept: 'application/vnd.github+json' } });
         if (!r.ok) throw new Error('http');
         latest = ((await r.json()).tag_name || '').replace(/^v/i, '');
@@ -3470,8 +3474,8 @@ const KA_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
         if (newer) { upd.textContent = 'Update available: v' + latest + ' - tap to download'; upd.href = REL_DL; upd.style.display = 'block'; }
         else upd.style.display = 'none';
       }
-      if (force && st) st.textContent = newer ? ('v' + latest + ' available') : 'Up to date';
-    } catch (e) { if (force && st) st.textContent = 'Check failed'; }
+      if (force && st) { st.className = 'ka-updstatus ' + (newer ? 'stale' : 'ok'); st.textContent = newer ? ('Update available: v' + latest) : "You're up to date"; }
+    } catch (e) { if (force && st) { st.className = 'ka-updstatus stale'; st.textContent = 'Check failed'; } }
   }
   $('ka-checkupd').addEventListener('click', () => checkUpdates(true));
   checkUpdates(false);
