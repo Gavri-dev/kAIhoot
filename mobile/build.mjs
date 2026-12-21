@@ -1,7 +1,8 @@
 // kAIhoot Mobile - bundler.
 // Pulls the Chrome-extension source, strips ESM, shims chrome.* -> GM_*,
 // swaps fetch -> gmFetch, injects the WebSocket hook into the page world,
-// and emits a single installable userscript (dist/kAIhoot.user.js).
+// and emits an installable userscript (dist/kAIhoot.user.js) plus a
+// metadata-only dist/kAIhoot.meta.js that managers fetch for update checks.
 //
 // Re-run after any change to the extension to resync:  node build.mjs
 
@@ -118,5 +119,13 @@ writeFileSync(outFile, output, 'utf8');
 // Fail the build loudly if the bundle isn't valid JS.
 execFileSync(process.execPath, ['--check', outFile], { stdio: 'pipe' });
 
+// Emit a metadata-only .meta.js alongside it. Userscript managers (including the
+// iOS Userscripts app and Stay) fetch this small file from @updateURL, compare
+// its @version, and only then pull the full script from @downloadURL. Pointing
+// @updateURL at the full .user.js is why iOS did not detect updates.
+const metaFile = resolve(outDir, 'kAIhoot.meta.js');
+writeFileSync(metaFile, header + '\n', 'utf8');
+
 const lines = output.split('\n').length;
 console.log(`Built ${outFile} (${VERSION}, ${lines} lines, syntax OK)`);
+console.log(`Built ${metaFile} (metadata only, for @updateURL)`);
