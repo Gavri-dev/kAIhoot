@@ -11,6 +11,15 @@ repackaged into a single installable file. No Chrome extension is required.
 Not affiliated with Kahoot!. It uses your own OpenAI API key, stored only on your
 device.
 
+## Table of Contents
+
+| | |
+|---|---|
+| [Status](#status) | [Usage](#usage) |
+| [Requirements](#requirements) | [Privacy](#privacy) |
+| [Install](#install) | [Notes & limitations](#notes-and-limitations) |
+| [Building from source](#building-from-source) | |
+
 ## Status
 
 Alpha. Runs on iOS Safari (the Userscripts app) and answers text based questions
