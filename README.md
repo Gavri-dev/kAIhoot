@@ -29,6 +29,7 @@
 | [ Supported Question Types](#-supported-question-types) | [ Privacy](#-privacy) |
 | [ Installation](#️-installation) | [ API Cost](#-api-cost) |
 | [ Settings](#️-settings) | [ Troubleshooting](#-troubleshooting) |
+| [📱 Mobile - iOS & Android](mobile/README.md) | |
 
 ##  What Makes This Different
 
@@ -69,9 +70,11 @@ kAIhoot works on **every** question type Kahoot offers, answers in real-time dur
 
 **Open-Ended (Type Answer)** - Generates a short answer within the character limit, strips any extra formatting the AI might add, types it character-by-character with simulated keyboard events (keydown → InputEvent → keyup) to work with React controlled inputs, then submits.
 
-**Image-Based Questions (Vision Fallback)** - When any question has an attached image containing critical content (code snippets, diagrams, equations, graphs), the text model automatically detects that it can't answer without seeing the image and retries with the vision model. Works across all question types and languages — no hardcoded keyword detection.
+**Image-Based Questions (Vision Fallback)** - When any question has an attached image containing critical content (code snippets, diagrams, equations, graphs), the text model automatically detects that it can't answer without seeing the image and retries with the vision model. Works across all question types and languages - no hardcoded keyword detection.
 
 ##  Installation
+
+> 📱 **On a phone?** kAIhoot also has a mobile userscript port (alpha) for iOS Safari and Android (Firefox) - see **[kAIhoot Mobile](mobile/README.md)**.
 
 ### Step 1: Download the extension
 
@@ -217,7 +220,7 @@ Standard quiz (4-choice), true/false, multi-select (2-4 correct), pin-it with wo
 Built by [@Gavri-dev](https://github.com/Gavri-dev). Originally based on [QuizGPT](https://github.com/im23b-busere/QuizGPT) by [@im23b-busere](https://github.com/im23b-busere) (MIT License). Extended with full question type coverage, vision AI, React DOM manipulation, WS-first submission, and a lot of speed/robustness work.
 
 ## Contributors
-- [@swear01](https://github.com/swear01) — reliability & auto-answer fixes and tests that shaped v3.6.0 (jumble ordering, stale-answer handling, honest submission status, multi-select accuracy, CJK support · [#2](https://github.com/Gavri-dev/kAIhoot/pull/2)).
+- [@swear01](https://github.com/swear01) - reliability & auto-answer fixes and tests that shaped v3.6.0 (jumble ordering, stale-answer handling, honest submission status, multi-select accuracy, CJK support · [#2](https://github.com/Gavri-dev/kAIhoot/pull/2)).
 
 ## ⚠️ Disclaimer
 

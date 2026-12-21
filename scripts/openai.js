@@ -10,7 +10,7 @@ const MAX_RETRIES = 2;
 
 const NEED_IMAGE = 'NEED_IMAGE';
 const VISION_TIMEOUT_MS = 25000;
-const PIN_TIMEOUT_MS = 30000; // pin vision reasons over the whole image — allow longer than the general vision path
+const PIN_TIMEOUT_MS = 30000; // pin vision reasons over the whole image - allow longer than the general vision path
 const REASONING_PADS = { none: 0, minimal: 200, low: 500, medium: 1200, high: 2500, xhigh: 4000, max: 6000 };
 
 const STYLE = 'color:#6ee7b7;font-weight:bold';
@@ -24,7 +24,7 @@ function classifyOpenAIError(prefix, status, errMsg, model) {
   const modelError = status === 404 ||
     (/\bmodel\b/.test(m) && /(does not exist|not found|do not have access|is not available|unsupported|deprecated)/.test(m));
   if (modelError) {
-    return new Error(`Model "${model}" is unavailable on your account — open kAIhoot settings and pick another model.`);
+    return new Error(`Model "${model}" is unavailable on your account - open kAIhoot settings and pick another model.`);
   }
   return new Error(`${prefix}: ${errMsg}`);
 }
@@ -71,11 +71,11 @@ async function postOpenAI(apiKey, body, { timeoutMs = API_TIMEOUT_MS, retries = 
       try { errMsg = (await resp.json())?.error?.message || `HTTP ${resp.status}`; }
       catch { errMsg = `HTTP ${resp.status}`; }
 
-      // Priority tier not available on this model/account — retry as a normal
+      // Priority tier not available on this model/account - retry as a normal
       // request. Dropping the tier isn't a transient retry, so don't spend one
       // (this matters for calls made with retries: 0, like vision/pin).
       if (resp.status === 400 && payload.service_tier && /service_tier|priority/i.test(errMsg)) {
-        warn(`Model "${model}" rejected service_tier — retrying without Fast mode`);
+        warn(`Model "${model}" rejected service_tier - retrying without Fast mode`);
         delete payload.service_tier;
         attempt--;
         continue;
@@ -119,11 +119,11 @@ export async function answerQuestion(title, choices, imageUrl) {
   const raw = (data?.choices?.[0]?.message?.content || '').trim();
 
   if (imageUrl && raw.toUpperCase().includes(NEED_IMAGE)) {
-    log('Model requested image context — retrying with vision model');
+    log('Model requested image context - retrying with vision model');
     try {
       return await answerQuestionWithVision(title, choices, imageUrl, apiKey, visionModel);
     } catch (visionErr) {
-      warn(`Vision fallback failed: ${visionErr.message} — guessing from text`);
+      warn(`Vision fallback failed: ${visionErr.message} - guessing from text`);
       return await answerTextFallback(title, choices, apiKey, model);
     }
   }
@@ -164,11 +164,11 @@ export async function answerMultiSelect(title, choices, imageUrl) {
   log(`Multi-select raw: "${raw}"`);
 
   if (imageUrl && raw.toUpperCase().includes(NEED_IMAGE)) {
-    log('Model requested image context for multi-select — retrying with vision');
+    log('Model requested image context for multi-select - retrying with vision');
     try {
       return await answerMultiSelectWithVision(title, choices, imageUrl, apiKey, visionModel);
     } catch (visionErr) {
-      warn(`Vision multi-select failed: ${visionErr.message} — guessing from text`);
+      warn(`Vision multi-select failed: ${visionErr.message} - guessing from text`);
       const single = await answerTextFallback(title, choices, apiKey, model);
       return [single];
     }
@@ -179,7 +179,7 @@ export async function answerMultiSelect(title, choices, imageUrl) {
     log(`Multi-select parsed -> ${JSON.stringify(result)}`);
     return result;
   } catch (parseErr) {
-    warn(`Multi-select parse failed (${parseErr.message}) — retrying once`);
+    warn(`Multi-select parse failed (${parseErr.message}) - retrying once`);
     try {
       const retryData = await callOpenAI(apiKey, model, prompt, {
         systemPrompt: 'Evaluate each numbered option and output ONLY lines of NUMBER:YES or NUMBER:NO.',
@@ -282,7 +282,7 @@ export async function answerOpenEndedQuestion(title, imageUrl) {
   let answer = (data?.choices?.[0]?.message?.content || '').trim();
 
   if (imageUrl && answer.toUpperCase().includes(NEED_IMAGE)) {
-    log('Model requested image context for open-ended — retrying with vision');
+    log('Model requested image context for open-ended - retrying with vision');
     return await answerOpenEndedWithVision(title, imageUrl, apiKey, visionModel);
   }
 
@@ -340,7 +340,7 @@ export async function answerSliderQuestion(title, sliderConfig, imageUrl) {
   const raw = (data?.choices?.[0]?.message?.content || '').trim();
 
   if (imageUrl && raw.toUpperCase().includes(NEED_IMAGE)) {
-    log('Model requested image context for slider — retrying with vision');
+    log('Model requested image context for slider - retrying with vision');
     return await answerSliderWithVision(title, sliderConfig, imageUrl, apiKey, visionModel);
   }
 
@@ -472,7 +472,7 @@ async function answerQuestionWithVision(title, choices, imageUrl, apiKey, vision
 
   log(`Vision MCQ raw: "${raw}"`);
 
-  // Vision models may reason before answering — extract the last valid choice number
+  // Vision models may reason before answering - extract the last valid choice number
   const numbers = [...raw.matchAll(/\b(\d+)\b/g)]
     .map(m => parseInt(m[1], 10))
     .filter(n => n >= 1 && n <= choices.length);
@@ -489,7 +489,7 @@ async function answerQuestionWithVision(title, choices, imageUrl, apiKey, vision
 
 async function answerMultiSelectWithVision(title, choices, imageUrl, apiKey, visionModel) {
   const numbered = choices.map((c, i) => `${i + 1}) ${c}`).join('\n');
-  const prompt = `Question: ${title}\n\n${numbered}\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a multi-select quiz — there are MULTIPLE correct answers.\nFor EACH option, evaluate whether it is correct based on the question AND the image.\nRespond with one line per option: NUMBER:YES or NUMBER:NO`;
+  const prompt = `Question: ${title}\n\n${numbered}\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a multi-select quiz - there are MULTIPLE correct answers.\nFor EACH option, evaluate whether it is correct based on the question AND the image.\nRespond with one line per option: NUMBER:YES or NUMBER:NO`;
 
   const raw = await callVision(apiKey, visionModel,
     'You are a quiz-answering engine with vision. The image contains critical information. For multi-select questions, evaluate EACH option against the image content. Format: NUMBER:YES or NUMBER:NO, one per line.',
@@ -519,10 +519,10 @@ async function answerMultiSelectWithVision(title, choices, imageUrl, apiKey, vis
 }
 
 async function answerOpenEndedWithVision(title, imageUrl, apiKey, visionModel) {
-  const prompt = `Quiz question: "${title}"\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a short-answer quiz question. Give the most likely intended answer.\nRespond with ONLY the answer — max 20 characters, no explanation.`;
+  const prompt = `Quiz question: "${title}"\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a short-answer quiz question. Give the most likely intended answer.\nRespond with ONLY the answer - max 20 characters, no explanation.`;
 
   const raw = await callVision(apiKey, visionModel,
-    'You answer quiz questions with short, precise answers based on image content. Your answer must be 20 characters or fewer. Give only the answer — no explanation.',
+    'You answer quiz questions with short, precise answers based on image content. Your answer must be 20 characters or fewer. Give only the answer - no explanation.',
     prompt, imageUrl, { maxTokens: 300 });
 
   log(`Vision open-ended raw: "${raw}"`);
@@ -530,7 +530,7 @@ async function answerOpenEndedWithVision(title, imageUrl, apiKey, visionModel) {
   answer = answer.replace(/^(?:the answer is|answer:|it'?s)\s*/i, '');
   answer = answer.replace(/[.!]$/, '');
   answer = answer.trim();
-  // Vision model may include reasoning — grab the last short line
+  // Vision model may include reasoning - grab the last short line
   if (answer.length > 20) {
     const lines = answer.split('\n').map(l => l.trim()).filter(Boolean);
     const lastShort = lines.reverse().find(l => l.length <= 20);
@@ -550,14 +550,14 @@ async function answerSliderWithVision(title, sliderConfig, imageUrl, apiKey, vis
     rangeInfo = `\nRange: ${min} to ${max}${step ? ` (step: ${step})` : ''}${unit ? ` (unit: ${unit})` : ''}`;
   }
 
-  const prompt = `Question: ${title}\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a slider question — pick the correct numeric value.${rangeInfo}\nReply with ONLY a single number.`;
+  const prompt = `Question: ${title}\n\nThe image contains information needed to answer this question. Look at it carefully.\nThis is a slider question - pick the correct numeric value.${rangeInfo}\nReply with ONLY a single number.`;
 
   const raw = await callVision(apiKey, visionModel,
     'You are a quiz-answering engine with vision. Analyze the image to determine the correct numeric answer. Respond with ONLY a single number.',
     prompt, imageUrl, { maxTokens: 300 });
 
   log(`Vision slider raw: "${raw}"`);
-  // Vision models may reason before answering — take the last clean number.
+  // Vision models may reason before answering - take the last clean number.
   const nums = extractNumbers(raw);
   if (nums.length === 0) throw new Error(`Could not parse vision slider answer: "${raw}"`);
   const value = nums[nums.length - 1];

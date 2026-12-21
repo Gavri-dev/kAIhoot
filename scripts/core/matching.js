@@ -90,7 +90,7 @@ export function selectBestChoice(rawAnswer, choices) {
     .map(choice => ({ choice, score: fuzzyScore(cleaned, normalizeText(choice)) }))
     .sort((a, b) => b.score - a.score);
 
-  // Always return the best-guess — caller can decide what to do with a low-confidence answer.
+  // Always return the best-guess - caller can decide what to do with a low-confidence answer.
   return scored[0]?.choice ?? choices[0];
 }
 
@@ -98,7 +98,7 @@ export function parseMultiSelectResponse(raw, choices) {
   const text = String(raw || '');
   const lines = text.split('\n');
 
-  // First preference: per-line option verdicts — tolerant of the shapes models
+  // First preference: per-line option verdicts - tolerant of the shapes models
   // actually emit ("1:YES", "1. NO", "- 2) Yes", "**3**: correct", ...).
   const verdictNums = [];
   let sawVerdictLine = false;
@@ -163,7 +163,7 @@ export function parsePinCoordinates(raw) {
   }
 
   // Coordinates at the very END of the final line (after a label or reasoning),
-  // allowing only trailing punctuation — never a pair buried in prose like
+  // allowing only trailing punctuation - never a pair buried in prose like
   // "Confidence 90, 80 percent sure".
   if (!match) {
     match = finalLine.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)[.)\]\s]*$/);
@@ -226,7 +226,7 @@ export function computeTileOrder(answer, tiles) {
 
 function tileOrderWith(answer, tiles, norm) {
   const answerLower = norm(String(answer || ''));
-  // Keep each real tile's original index but drop empty/blank tiles — a stray
+  // Keep each real tile's original index but drop empty/blank tiles - a stray
   // blank element must never be placed into the order (it would get clicked and
   // mis-submit the jumble). A pass gives up if normalizing would erase a real tile.
   const all = (tiles || []).map((tile, idx) => ({ idx, blank: !String(tile || '').trim(), text: norm(String(tile || '')) }));

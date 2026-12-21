@@ -67,7 +67,7 @@
 
     // Kahoot sometimes renders the SAME label in 2-3 sibling nodes, so textContent
     // comes out doubled/tripled. Collapse that ONLY when the repeated unit really
-    // appears as repeated DOM nodes — never a single word that is genuinely a
+    // appears as repeated DOM nodes - never a single word that is genuinely a
     // reduplication (couscous, bonbon, tutu, 2525...).
     for (const divisor of [3, 2]) {
       if (text.length < divisor * 2) continue;

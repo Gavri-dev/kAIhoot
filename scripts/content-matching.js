@@ -68,7 +68,7 @@
     if (!Array.isArray(currentChoices) || currentChoices.length === 0) return true;
     if (!Array.isArray(answers) || answers.length === 0) return false;
 
-    // A literal choice match is never stale — check before normalizing, which
+    // A literal choice match is never stale - check before normalizing, which
     // erases symbol-only choices like "+" or "≥".
     const rawKey = value => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
     const rawChoices = currentChoices.map(rawKey);

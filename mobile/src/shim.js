@@ -1,5 +1,5 @@
 /* ================================================================
- * kAIhoot Mobile — runtime shim
+ * kAIhoot Mobile - runtime shim
  * Bridges the Chrome-extension code to a userscript environment:
  *   - chrome.storage.*  -> GM_setValue / GM_getValue
  *   - chrome.runtime / chrome.tabs messaging -> an in-page bus
@@ -43,7 +43,7 @@ function gmFetch(url, opts = {}) {
   const xhr = (typeof GM_xmlhttpRequest !== 'undefined')
     ? GM_xmlhttpRequest
     : ((typeof GM !== 'undefined' && GM && GM.xmlHttpRequest) ? GM.xmlHttpRequest : null);
-  if (!xhr) return Promise.reject(new Error('GM_xmlhttpRequest is unavailable — check the userscript @grant lines.'));
+  if (!xhr) return Promise.reject(new Error('GM_xmlhttpRequest is unavailable - check the userscript @grant lines.'));
 
   return new Promise((resolve, reject) => {
     let handle;

@@ -1,4 +1,4 @@
-// kAIhoot Mobile — bundler.
+// kAIhoot Mobile - bundler.
 // Pulls the Chrome-extension source, strips ESM, shims chrome.* -> GM_*,
 // swaps fetch -> gmFetch, injects the WebSocket hook into the page world,
 // and emits a single installable userscript (dist/kAIhoot.user.js).

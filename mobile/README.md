@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/hero.png" alt="kAIhoot Mobile - AI Kahoot answer assistant for iOS and Android" width="800">
+</p>
+
 # kAIhoot Mobile (userscript)
 
 A userscript port of the kAIhoot Chrome extension that runs in mobile browsers

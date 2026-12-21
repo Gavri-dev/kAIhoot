@@ -1,5 +1,5 @@
 /* ================================================================
- * kAIhoot Mobile — in-page control panel (mobile-first, compact)
+ * kAIhoot Mobile - in-page control panel (mobile-first, compact)
  * Floating button opens a bottom sheet: live Q/A, a big "Answer now",
  * the everyday toggles, and setup (pin options, API key + models) in
  * collapsibles. Sized so the closed view fills the screen with no scroll.
@@ -124,7 +124,7 @@
     <div class="ka-body">
       <div class="ka-live idle" id="ka-live">
         <div class="lab">LIVE</div>
-        <div class="q" id="ka-q">Join a game — answers show up here.</div>
+        <div class="q" id="ka-q">Join a game - answers show up here.</div>
         <div class="a" id="ka-a">Waiting</div>
       </div>
       <button class="ka-now" id="ka-now">Answer now</button>
@@ -142,7 +142,7 @@
         <div class="hdr" data-acc="ka-acc-pin"><span>Pin questions</span><span class="chev">&#9656;</span></div>
         <div class="inner">
           ${row('ka-pinhl', 'Show crosshair')}
-          ${row('ka-pinauto', 'Auto-place pin', 'Approximate — suggest-only is safer')}
+          ${row('ka-pinauto', 'Auto-place pin', 'Approximate - suggest-only is safer')}
         </div>
       </div>
 
@@ -241,7 +241,7 @@
     setPill(hasKey ? 'Ready' : 'No key', hasKey ? 'ok' : '');
     setFab(hasKey ? 'ready' : '');
     // First run with no key: pre-expand the API section so it's ready when the
-    // user taps the button — but never auto-open the sheet over their game.
+    // user taps the button - but never auto-open the sheet over their game.
     if (!hasKey) document.getElementById('ka-acc-api').classList.add('open');
   })();
 

@@ -52,7 +52,7 @@ export function applyFastMode(body, fastMode) {
 export const MIN_TEXT_MATCH_SCORE = 0.85;
 
 // A "classic" (non-reasoning) model takes temperature + max_tokens + a system
-// role. Everything else — gpt-5*, gpt-6*, the o-series, and anything newer — is
+// role. Everything else - gpt-5*, gpt-6*, the o-series, and anything newer - is
 // a reasoning model: developer role, max_completion_tokens, reasoning_effort,
 // and NO temperature/top_p (the API 400s on sampling params when effort != none).
 // We allow-list the known classic families so brand-new model ids default to

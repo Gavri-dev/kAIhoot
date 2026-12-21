@@ -107,9 +107,9 @@ async function validateApiKey(key) {
     const resp = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } });
     if (resp.ok) return 'connected';
     if (resp.status === 401 || resp.status === 403) return 'invalid';
-    return 'set'; // other error (e.g. rate limit) — key is plausibly fine, just unconfirmed
+    return 'set'; // other error (e.g. rate limit) - key is plausibly fine, just unconfirmed
   } catch {
-    return 'set'; // network error — can't verify; don't claim Connected or Invalid
+    return 'set'; // network error - can't verify; don't claim Connected or Invalid
   }
 }
 
@@ -201,7 +201,7 @@ function wireSettings() {
     await chrome.storage.sync.set({ openaiModel: model, openaiVisionModel: visionModel });
     await chrome.storage.sync.remove(['openaiApiKey']);
     refreshApiStatus(key);
-    // Flash "Saved!", THEN collapse — otherwise the panel hides the confirmation
+    // Flash "Saved!", THEN collapse - otherwise the panel hides the confirmation
     // in the same tick it is shown.
     if (saveBtn) {
       const orig = saveBtn.textContent;

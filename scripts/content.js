@@ -423,7 +423,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
   }
 
   if (submitNonce !== myNonce) {
-    log('Game state changed during resolve — dropping stale question');
+    log('Game state changed during resolve - dropping stale question');
     lastSentTitle = null;
     return;
   }
@@ -432,7 +432,7 @@ window.addEventListener('kahootQuestionParsed', async (event) => {
   // event, so throttle how often we spend the user's OpenAI key. Real questions
   // never arrive this fast; this caps a forged-event credit-burn to a trickle.
   if (Date.now() - lastBackendSendAt < MIN_SEND_INTERVAL_MS) {
-    log('Throttled: question arrived too soon after the previous one — ignoring');
+    log('Throttled: question arrived too soon after the previous one - ignoring');
     lastSentTitle = null;
     return;
   }
@@ -724,7 +724,7 @@ function waitForClickable(element, callback, options, retries = 15, nonce = subm
 
 const shortAnswer = () => (currentAnswer?.length > 60 ? currentAnswer.slice(0, 57) + '...' : currentAnswer);
 
-// True while the page still shows controls the player could operate — i.e. it has
+// True while the page still shows controls the player could operate - i.e. it has
 // not registered a submission yet. The answer selectors also match plain text on
 // the waiting screen, so require something actually interactive.
 function answerControlsLive() {
@@ -1011,7 +1011,7 @@ function showPinCrosshair(svgEl, coords) {
   crosshair.append(ring, dot, hLine, vLine, labelEl);
   (document.body || document.documentElement).appendChild(crosshair);
 
-  // Reposition on a throttled timer instead of every animation frame — the
+  // Reposition on a throttled timer instead of every animation frame - the
   // crosshair only needs to track scroll/resize, not run at 60fps for a minute.
   const reposition = () => {
     const newCtm = svgEl.getScreenCTM();
@@ -1163,7 +1163,7 @@ async function solveSliderFromDOM(value, options) {
 
   const earlyInput = document.querySelector('input[data-functional-selector="slider-scale"]');
   // Skip the early (no-delay) WS send when an answer delay is set, so the delayed
-  // autoSliderAnswer below is the one that submits — otherwise the delay does nothing.
+  // autoSliderAnswer below is the one that submits - otherwise the delay does nothing.
   if (earlyInput && options.autoClick !== false && !(options.answerDelay > 0)) {
     const rawMin = parseFloat(earlyInput.min), rawMax = parseFloat(earlyInput.max), rawStep = parseFloat(earlyInput.step);
     const min = isNaN(rawMin) ? 0 : rawMin, max = isNaN(rawMax) ? 100 : rawMax, step = isNaN(rawStep) ? 1 : rawStep;
