@@ -21,6 +21,10 @@ const TAG = '[kAIhoot]';
 const STYLE = 'color:#10b981;font-weight:bold';
 const log = (...args) => console.log(`%c${TAG}`, STYLE, ...args);
 const warn = (...args) => console.warn(`%c${TAG}`, STYLE, ...args);
+// CustomEvent detail must survive the content<->page world boundary. Firefox hides
+// each side's objects from the other's script, so pass plain JSON strings.
+const kaiSend = (name, data) => window.dispatchEvent(new CustomEvent(name, { detail: JSON.stringify(data) }));
+const kaiDetail = (event) => { try { return JSON.parse(event.detail); } catch (_) { return null; } };
 
 let currentQuestion = null;
 let currentAnswer = null;
@@ -34,7 +38,7 @@ let activeTimerHandle = null;
 let lastBackendSendAt = 0;
 // What injected.js reports about this question's answer packet (written? acked?).
 let packet = { sent: false, acked: false, rejected: false };
-window.addEventListener('kaihootPacket', e => Object.assign(packet, e.detail));
+window.addEventListener('kaihootPacket', e => { const d = kaiDetail(e); if (d) Object.assign(packet, d); });
 const MIN_SEND_INTERVAL_MS = 1500; // real Kahoot questions never arrive faster
 
 let cachedSettings = {
@@ -306,7 +310,7 @@ window.addEventListener('kahootGameReset', () => {
 });
 
 window.addEventListener('kahootNonScoredQuestion', (event) => {
-  log(`Non-scored question (${event.detail?.type}) - clearing status`);
+  log(`Non-scored question (${kaiDetail(event)?.type}) - clearing status`);
   removeStatusIndicator();
   cleanupOverlays();
 });
@@ -329,7 +333,7 @@ window.addEventListener('kahootNonScoredQuestion', (event) => {
 })();
 
 window.addEventListener('kahootQuestionParsed', async (event) => {
-  const q = event.detail;
+  const q = kaiDetail(event);
   if (!q?.title) return;
 
   const isPin = q.type === 'pin_it';
@@ -476,7 +480,7 @@ function pollForImageLabels(expectedCount, attempt = 0) {
         const hasReal = labels.some(l => l.length > 0 && !/^image\s*\d+$/i.test(l));
         if (hasReal) { resolve(labels); return; }
       }
-      if (attempt < 40) {
+      if (attempt < 12) {
         setTimeout(() => pollForImageLabels(expectedCount, attempt + 1).then(resolve), 250);
       } else {
 
@@ -752,7 +756,7 @@ async function reportSubmission(detail = shortAnswer(), nonce = submitNonce, pag
 // The packet is the submission of record; the click mirrors it so the Kahoot page
 // also moves to its answered state.
 function fireClick(index, el) {
-  window.dispatchEvent(new CustomEvent('autoClickAnswer', { detail: index }));
+  kaiSend('autoClickAnswer', index);
   try { el.click(); } catch (_) {}
   reportSubmission();
 }
@@ -760,7 +764,7 @@ function fireClick(index, el) {
 async function fireMultiClick(indices, allElements) {
   const nonce = submitNonce;
   const wanted = new Set(indices.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < allElements.length));
-  window.dispatchEvent(new CustomEvent('autoClickMultiSelect', { detail: [...wanted] }));
+  kaiSend('autoClickMultiSelect', [...wanted]);
 
   // Mirror it: toggle one option at a time and let the page show each before the
   // next, so back-to-back clicks cannot outrun the page's own state.
@@ -934,7 +938,7 @@ async function placePinOnSvg(coords, options = {}) {
   log(`Pin: placing at ${coords.x.toFixed(1)}%, ${coords.y.toFixed(1)}%`);
 
   const doPlace = () => {
-    window.dispatchEvent(new CustomEvent('autoPinAnswer', { detail: { x: coords.x, y: coords.y } }));
+    kaiSend('autoPinAnswer', { x: coords.x, y: coords.y });
     reportSubmission();
   };
 
@@ -1051,11 +1055,20 @@ async function solveJumbleFromDOM(answerWord, options) {
   }
 
   if (myNonce !== submitNonce) return;
+
+  // Honor the answer delay before submitting (the WS packet goes out via the event
+  // below); mirrors the open-ended path. autoClick off = suggest-only, no delay.
+  if (options.autoClick !== false && options.answerDelay > 0) {
+    log(`Jumble: waiting ${options.answerDelay}s delay`);
+    await new Promise(r => setTimeout(r, options.answerDelay * 1000));
+    if (myNonce !== submitNonce) return;
+  }
+
   let injectedHandled = false;
   const onHandled = () => { injectedHandled = true; };
   window.addEventListener('kaihootJumbleHandled', onHandled, { once: true });
 
-  window.dispatchEvent(new CustomEvent('autoJumbleAnswer', { detail: { answerWord, autoClick: options.autoClick !== false } }));
+  kaiSend('autoJumbleAnswer', { answerWord, autoClick: options.autoClick !== false });
 
   await new Promise(r => setTimeout(r, 1500));
   window.removeEventListener('kaihootJumbleHandled', onHandled);
@@ -1094,11 +1107,10 @@ async function solveJumbleFromDOM(answerWord, options) {
     return;
   }
 
-  afterDelay(options, () => {
-    clickJumbleTilesSequence(textEls, order, () => {
-      setTimeout(() => { clickSubmitButton('jumble', 0, myNonce); reportSubmission(answerWord, myNonce); }, 500);
-    }, 0, myNonce);
-  }, myNonce);
+  // Delay (if any) was already applied before the WS submit above; click now.
+  clickJumbleTilesSequence(textEls, order, () => {
+    setTimeout(() => { clickSubmitButton('jumble', 0, myNonce); reportSubmission(answerWord, myNonce); }, 500);
+  }, 0, myNonce);
 }
 
 // Open-ended answers need to wait for the input to exist, but not for the whole intro animation.
@@ -1139,9 +1151,7 @@ async function dispatchOpenEndedAnswer(answer, options = {}) {
     if (submitNonce !== myNonce) return;
   }
 
-  window.dispatchEvent(new CustomEvent('autoTypeAnswer', {
-    detail: { answer, autoClick }
-  }));
+  kaiSend('autoTypeAnswer', { answer, autoClick });
   log(`Open-ended: dispatched "${answer}" to injected.js`);
   if (autoClick) reportSubmission(`✏️ ${answer}`, myNonce);
   else updateStatus('Answer typed', `✏️ ${answer}`);
@@ -1152,11 +1162,13 @@ async function solveSliderFromDOM(value, options) {
   const myNonce = submitNonce;
 
   const earlyInput = document.querySelector('input[data-functional-selector="slider-scale"]');
-  if (earlyInput && options.autoClick !== false) {
+  // Skip the early (no-delay) WS send when an answer delay is set, so the delayed
+  // autoSliderAnswer below is the one that submits — otherwise the delay does nothing.
+  if (earlyInput && options.autoClick !== false && !(options.answerDelay > 0)) {
     const rawMin = parseFloat(earlyInput.min), rawMax = parseFloat(earlyInput.max), rawStep = parseFloat(earlyInput.step);
     const min = isNaN(rawMin) ? 0 : rawMin, max = isNaN(rawMax) ? 100 : rawMax, step = isNaN(rawStep) ? 1 : rawStep;
     const snapped = Math.max(min, Math.min(max, min + Math.round((value - min) / step) * step));
-    window.dispatchEvent(new CustomEvent('sliderWSSend', { detail: { value: snapped } }));
+    kaiSend('sliderWSSend', { value: snapped });
     log(`Slider: early WS sent with snapped value ${snapped}`);
   }
 
@@ -1207,9 +1219,7 @@ async function solveSliderFromDOM(value, options) {
   // If the answer beat the early packet to the page (or the socket was not ready),
   // let injected.js send the packet now instead of never.
   afterDelay(options, () => {
-    window.dispatchEvent(new CustomEvent('autoSliderAnswer', {
-      detail: { value, autoClick: true, skipWS: packet.sent }
-    }));
+    kaiSend('autoSliderAnswer', { value, autoClick: true, skipWS: packet.sent });
     reportSubmission(`🎚️ ${value} ${unit}`, myNonce);
   }, myNonce);
 }

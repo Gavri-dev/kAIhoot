@@ -9,6 +9,10 @@
   const STYLE = 'color:#10b981;font-weight:bold';
   const log = (...args) => console.log(`%c${TAG}`, STYLE, ...args);
   const warn = (...args) => console.warn(`%c${TAG}`, STYLE, ...args);
+  // CustomEvent detail must cross the page<->content world boundary; Firefox hides
+  // each side's objects from the other's script, so pass plain JSON strings.
+  const kaiSend = (name, data) => window.dispatchEvent(new CustomEvent(name, { detail: JSON.stringify(data) }));
+  const kaiDetail = (event) => { try { return JSON.parse(event.detail); } catch (e) { return null; } };
   const OldWebSocket = window.WebSocket;
 
   window.__kahootWS = null;
@@ -114,7 +118,7 @@
       if (!content.title && !content.question) return;
 
       if (NON_SCORED_TYPES.has(content.type)) {
-        window.dispatchEvent(new CustomEvent('kahootNonScoredQuestion', { detail: { type: content.type } }));
+        kaiSend('kahootNonScoredQuestion', { type: content.type });
         return;
       }
 
@@ -192,7 +196,7 @@
 
       if (question.questionIndex !== window.kahootQuestionIndex) pendingAcks.clear();
       window.kahootQuestionIndex = question.questionIndex;
-      window.dispatchEvent(new CustomEvent('kahootQuestionParsed', { detail: question }));
+      kaiSend('kahootQuestionParsed', question);
     } catch (e) { console.debug(TAG, 'Question parse error:', e.message); }
   }
 
@@ -215,7 +219,7 @@
   // content.js owns the status chip, so tell it what happened to each answer
   // packet: written to the socket or not, then acked by the server or not.
   const pendingAcks = new Set();
-  const reportPacket = detail => window.dispatchEvent(new CustomEvent('kaihootPacket', { detail }));
+  const reportPacket = detail => kaiSend('kaihootPacket', detail);
 
   // Bail if the socket isn't ready. Better to skip than send junk.
   function wsSend(payload) {
@@ -349,7 +353,8 @@
 
   // Content.js sends this event after it decides whether Pin should auto-place or just highlight.
   window.addEventListener('autoPinAnswer', function (event) {
-    const { x, y } = event.detail;
+    const d = kaiDetail(event); if (!d) return;
+    const { x, y } = d;
     log('Pin:', x + '%,', y + '%');
 
     const svgEl = document.querySelector('[data-functional-selector="pin-input-svg"]');
@@ -384,14 +389,15 @@
   });
 
   // Single-answer auto-click path.
-  window.addEventListener('autoClickAnswer', e => window.sendAutoClickMessage(e.detail));
+  window.addEventListener('autoClickAnswer', e => window.sendAutoClickMessage(kaiDetail(e)));
 
   // Multi-select auto-click path.
-  window.addEventListener('autoClickMultiSelect', e => window.sendMultiSelectMessage(e.detail));
+  window.addEventListener('autoClickMultiSelect', e => window.sendMultiSelectMessage(kaiDetail(e)));
 
   // The packet is the submission; the React reorder + Submit click only mirrors it in the page.
   window.addEventListener('autoJumbleAnswer', function (event) {
-    const { answerWord, autoClick } = event.detail;
+    const d = kaiDetail(event); if (!d) return;
+    const { answerWord, autoClick } = d;
     log('Jumble answer:', answerWord, 'autoClick:', autoClick);
 
     if (!autoClick) {
@@ -479,7 +485,8 @@
 
   // Send the slider answer as soon as we know it. UI updates can happen a moment later.
   window.addEventListener('sliderWSSend', function (event) {
-    const { value } = event.detail;
+    const d = kaiDetail(event); if (!d) return;
+    const { value } = d;
     log('Slider early WS:', value);
     wsSend(makePayload({
       type: 'slider',
@@ -490,7 +497,8 @@
 
   // Slider inputs need a value write plus the events React listens for.
   window.addEventListener('autoSliderAnswer', function (event) {
-    const { value, autoClick, skipWS } = event.detail;
+    const d = kaiDetail(event); if (!d) return;
+    const { value, autoClick, skipWS } = d;
     log('Slider answer:', value, 'autoClick:', autoClick, 'skipWS:', !!skipWS);
 
     const rangeInput = document.querySelector('input[data-functional-selector="slider-scale"]');
@@ -615,7 +623,8 @@
 
   // Type open-ended answers character by character so controlled inputs do not drop updates.
   window.addEventListener('autoTypeAnswer', async function (event) {
-    const { answer, autoClick } = event.detail;
+    const d = kaiDetail(event); if (!d) return;
+    const { answer, autoClick } = d;
     log('Open-ended answer:', answer, 'autoClick:', autoClick);
 
     const input = document.querySelector('input[data-functional-selector="text-answer-input"]');
