@@ -1,6 +1,6 @@
 // kAIhoot - OpenAI integration
 
-import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort } from './core/constants.js';
+import { applyFastMode, DEFAULT_MODEL, isReasoningModel, normalizeReasoningEffort, resolveModelSettings } from './core/constants.js';
 import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue } from './core/matching.js';
 import { getApiKey } from './core/storage.js';
 
@@ -10,6 +10,7 @@ const MAX_RETRIES = 2;
 
 const NEED_IMAGE = 'NEED_IMAGE';
 const VISION_TIMEOUT_MS = 25000;
+const PIN_TIMEOUT_MS = 30000; // pin vision reasons over the whole image — allow longer than the general vision path
 
 const STYLE = 'color:#6ee7b7;font-weight:bold';
 const log = (...args) => console.log('%c[OpenAI]', STYLE, ...args);
@@ -30,12 +31,7 @@ function classifyOpenAIError(prefix, status, errMsg, model) {
 async function getOpenAISettings() {
   const sync = await chrome.storage.sync.get(['openaiModel', 'openaiVisionModel', 'fastMode']);
   const apiKey = await getApiKey();
-  return {
-    apiKey,
-    model: (sync.openaiModel || DEFAULT_MODEL).trim() || DEFAULT_MODEL,
-    visionModel: (sync.openaiVisionModel || DEFAULT_VISION_MODEL).trim() || DEFAULT_VISION_MODEL,
-    fastMode: !!sync.fastMode
-  };
+  return { apiKey, ...resolveModelSettings(sync) };
 }
 
 async function isFastModeEnabled() {
@@ -255,7 +251,7 @@ Example: 65.0,40.0`;
     body.temperature = 0.1;
   }
 
-  const data = await postOpenAI(apiKey, body, { timeoutMs: 30000, prefix: 'OpenAI Vision', model: visionModel });
+  const data = await postOpenAI(apiKey, body, { timeoutMs: PIN_TIMEOUT_MS, prefix: 'OpenAI Vision', model: visionModel });
   const raw = (data?.choices?.[0]?.message?.content || '').trim();
   log(`Vision response:\n${raw}`);
 

@@ -31,6 +31,17 @@ export function upgradeModelId(model, fallback = DEFAULT_MODEL) {
   return MODEL_UPGRADES[normalized] || normalized;
 }
 
+// Turn raw stored settings into the effective request settings. Normalizing the
+// ids here means a request never rides a dead/superseded model even if the
+// service worker's startup migration has not finished writing storage yet.
+export function resolveModelSettings(stored = {}) {
+  return {
+    model: upgradeModelId((stored.openaiModel || '').trim(), DEFAULT_MODEL),
+    visionModel: upgradeModelId((stored.openaiVisionModel || '').trim(), DEFAULT_VISION_MODEL),
+    fastMode: !!stored.fastMode
+  };
+}
+
 // Fast mode routes the request through OpenAI's priority service tier (lower
 // latency, higher cost). Mutates and returns the request body for convenience.
 export function applyFastMode(body, fastMode) {

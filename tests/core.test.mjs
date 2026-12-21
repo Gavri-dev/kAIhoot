@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
-import { applyFastMode, DEFAULT_MODEL, isReasoningModel, normalizeReasoningEffort, upgradeModelId } from '../scripts/core/constants.js';
+import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort, resolveModelSettings, upgradeModelId } from '../scripts/core/constants.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -359,4 +359,23 @@ test('content-matching mirror matches core computeTileOrder', () => {
       `drift: ${JSON.stringify([answer, tiles])}`
     );
   }
+});
+
+// --- request-path model-id normalization ---
+
+test('resolveModelSettings normalizes stored model ids on the read path', () => {
+  // Deprecated stored id -> default: the request path never rides a stale id,
+  // even if the startup migration has not run yet.
+  assert.equal(resolveModelSettings({ openaiModel: 'gpt-5' }).model, DEFAULT_MODEL);
+  assert.equal(resolveModelSettings({ openaiVisionModel: 'gpt-4.1' }).visionModel, DEFAULT_VISION_MODEL);
+  // Superseded -> successor.
+  assert.equal(resolveModelSettings({ openaiModel: 'gpt-6.1-sol' }).model, 'gpt-6.2-sol');
+  // Empty / missing -> defaults.
+  assert.equal(resolveModelSettings({}).model, DEFAULT_MODEL);
+  assert.equal(resolveModelSettings({}).visionModel, DEFAULT_VISION_MODEL);
+  // Current id kept as-is.
+  assert.equal(resolveModelSettings({ openaiModel: 'gpt-6-luna' }).model, 'gpt-6-luna');
+  // fastMode coerced to a real boolean.
+  assert.equal(resolveModelSettings({ fastMode: 1 }).fastMode, true);
+  assert.equal(resolveModelSettings({}).fastMode, false);
 });
