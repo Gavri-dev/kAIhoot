@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeTileOrder, extractNumbers, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
-import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort, resolveModelSettings, upgradeModelId } from '../scripts/core/constants.js';
+import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, isUpdateAvailable, normalizeReasoningEffort, resolveModelSettings, upgradeModelId } from '../scripts/core/constants.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -394,4 +394,14 @@ test('extractNumbers ignores stray dots and thousands separators', () => {
   assert.deepEqual(extractNumbers('between 10 and 20, I pick 15'), [10, 20, 15]);
   assert.deepEqual(extractNumbers('-3.5 degrees'), [-3.5]);
   assert.deepEqual(extractNumbers('no numbers here'), []);
+});
+
+test('isUpdateAvailable compares versions across v-prefix and -mobile suffix', () => {
+  assert.equal(isUpdateAvailable('3.6.1', 'v3.6.2'), true);
+  assert.equal(isUpdateAvailable('3.6.1-mobile', 'v3.6.1'), false);
+  assert.equal(isUpdateAvailable('3.6.1', '3.6.1'), false);
+  assert.equal(isUpdateAvailable('3.6.1', 'v3.7.0'), true);
+  assert.equal(isUpdateAvailable('3.6.2', 'v3.6.1'), false);
+  assert.equal(isUpdateAvailable('3.6.0', 'v3.6.10'), true);
+  assert.equal(isUpdateAvailable('3.6.1', ''), false);
 });

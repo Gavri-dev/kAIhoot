@@ -18,4 +18,7 @@
 // @grant        GM.deleteValue
 // @grant        GM_registerMenuCommand
 // @connect      api.openai.com
+// @connect      api.github.com
+// @updateURL    https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js
+// @downloadURL  https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js
 // ==/UserScript==

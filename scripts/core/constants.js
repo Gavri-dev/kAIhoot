@@ -42,6 +42,19 @@ export function resolveModelSettings(stored = {}) {
   };
 }
 
+// Compare version strings ("3.6.1", "v3.6.2", "3.6.1-mobile"): true when `latest`
+// is newer than `current`. Used by the update checkers (popup + mobile panel).
+export function isUpdateAvailable(current, latest) {
+  if (!String(latest || '').trim()) return false;
+  const parse = v => String(v || '').trim().replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const c = parse(current), l = parse(latest);
+  for (let i = 0; i < Math.max(c.length, l.length); i += 1) {
+    const cc = c[i] || 0, ll = l[i] || 0;
+    if (ll !== cc) return ll > cc;
+  }
+  return false;
+}
+
 // Fast mode routes the request through OpenAI's priority service tier (lower
 // latency, higher cost). Mutates and returns the request body for convenience.
 export function applyFastMode(body, fastMode) {

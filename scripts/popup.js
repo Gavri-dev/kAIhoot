@@ -1,7 +1,7 @@
 // kAIhoot popup
 
 import { migrateApiKeyToLocal } from './core/storage.js';
-import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, upgradeModelId } from './core/constants.js';
+import { DEFAULT_MODEL, DEFAULT_VISION_MODEL, isUpdateAvailable, upgradeModelId } from './core/constants.js';
 
 const popupScroll     = document.querySelector('.popup-scroll');
 const versionLabel    = document.getElementById('versionLabel');
@@ -25,6 +25,10 @@ const modelSelect     = document.getElementById('openaiModel');
 const visionSelect    = document.getElementById('openaiVisionModel');
 const saveBtn         = document.getElementById('saveApi');
 const clearBtn        = document.getElementById('clearApi');
+const updateBanner    = document.getElementById('updateBanner');
+const updateText      = document.getElementById('updateText');
+const checkUpdatesBtn = document.getElementById('checkUpdates');
+const updateStatus    = document.getElementById('updateStatus');
 
 
 const TYPE_LABELS = {
@@ -225,6 +229,45 @@ function wireSettings() {
     setSelectValue(visionSelect, DEFAULT_VISION_MODEL, DEFAULT_VISION_MODEL);
     setApiStatus('none');
   });
+
+  checkUpdatesBtn?.addEventListener('click', () => checkForUpdates(true));
+}
+
+// --- Update checker ---
+
+const RELEASES_API = 'https://api.github.com/repos/Gavri-dev/kAIhoot/releases/latest';
+const RELEASES_PAGE = 'https://github.com/Gavri-dev/kAIhoot/releases/latest';
+
+// Check GitHub for a newer release. An unpacked extension can't self-replace, so this
+// only notifies and links to the download. The result is cached 6h unless forced.
+async function checkForUpdates(force = false) {
+  const current = chrome.runtime.getManifest().version;
+  let latest, url = RELEASES_PAGE;
+  try {
+    const cached = await chrome.storage.local.get(['updLatest', 'updUrl', 'updCheckedAt']);
+    const fresh = cached.updCheckedAt && (Date.now() - cached.updCheckedAt < 6 * 3600 * 1000);
+    if (!force && fresh) {
+      latest = cached.updLatest; url = cached.updUrl || RELEASES_PAGE;
+    } else {
+      if (force && updateStatus) updateStatus.textContent = 'Checking…';
+      const resp = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      latest = (data.tag_name || '').replace(/^v/i, '');
+      url = data.html_url || RELEASES_PAGE;
+      await chrome.storage.local.set({ updLatest: latest, updUrl: url, updCheckedAt: Date.now() });
+    }
+  } catch (_) {
+    if (force && updateStatus) updateStatus.textContent = 'Check failed';
+    return;
+  }
+  const outdated = isUpdateAvailable(current, latest);
+  if (updateBanner && updateText) {
+    updateText.textContent = `Update available: v${latest}`;
+    updateBanner.href = url;
+    updateBanner.classList.toggle('hidden', !outdated);
+  }
+  if (force && updateStatus) updateStatus.textContent = outdated ? `v${latest} available` : 'Up to date';
 }
 
 // --- Init ---
@@ -234,5 +277,6 @@ function wireSettings() {
   const hasKey = await loadSettings();
   wireSettings();
   pollCurrentQuestion();
+  checkForUpdates();
   if (!hasKey) setOpenAICollapsed(false);
 })();

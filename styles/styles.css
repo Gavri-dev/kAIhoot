@@ -365,6 +365,15 @@ body.popup-container { width: 320px; min-height: 100px; }
 /* Utility */
 .hidden { display: none !important; }
 
+/* Update checker */
+.update-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); color: #6ee7b7; font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.update-banner:hover { background: rgba(16,185,129,.18); }
+.update-banner .update-cta { color: #34d399; white-space: nowrap; }
+.footer-update { margin-top: 7px; }
+.link-btn { background: none; border: none; color: #9a9a9a; font: inherit; font-size: .86em; cursor: pointer; text-decoration: underline; padding: 0; }
+.link-btn:hover { color: #10b981; }
+.update-status { font-size: .86em; color: #9a9a9a; margin-left: 6px; }
+
 /* Thinking pulse */
 @keyframes thinking-pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
 .live-a.thinking { animation: thinking-pulse 1s ease-in-out infinite; color: #9a9a9a !important; }

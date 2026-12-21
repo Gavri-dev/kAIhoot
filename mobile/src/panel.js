@@ -97,6 +97,10 @@
   .ka-save{background:#10b981;color:#fff;}.ka-save:active{background:#059669;}
   .ka-clear{background:transparent;color:#c2c8d0;border:1px solid #333942;}
   .ka-note{font-size:12px;color:#8b93a0;line-height:1.45;margin-top:10px;}
+  .ka-update{display:block;margin:0 0 11px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;font-size:13px;font-weight:700;text-decoration:none;}
+  .ka-updrow{display:flex;align-items:center;gap:8px;padding:12px 2px 2px;}
+  .ka-updbtn{background:none;border:none;color:#9aa2af;font-size:13px;text-decoration:underline;cursor:pointer;padding:0;}
+  .ka-updstatus{font-size:12px;color:#8b93a0;}
   `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -122,6 +126,7 @@
       <div class="ka-right"><span class="ka-pill" id="ka-status">No key</span><button class="ka-x" id="ka-x" aria-label="Close">&times;</button></div>
     </div>
     <div class="ka-body">
+      <a class="ka-update" id="ka-update" href="#" target="_blank" rel="noopener" style="display:none"></a>
       <div class="ka-live idle" id="ka-live">
         <div class="lab">LIVE</div>
         <div class="q" id="ka-q">Join a game - answers show up here.</div>
@@ -162,6 +167,8 @@
           <div class="ka-note">Stored only on this device and sent only to OpenAI. kAIhoot is not affiliated with Kahoot!.</div>
         </div>
       </div>
+
+      <div class="ka-updrow"><button class="ka-updbtn" id="ka-checkupd" type="button">Check for updates</button><span class="ka-updstatus" id="ka-updstatus"></span></div>
     </div>
   `;
 
@@ -274,6 +281,43 @@
   });
 
   $('ka-now').addEventListener('click', () => { KA.manualAnswer(); });
+
+  // --- update checker ---
+  const REL_API = 'https://api.github.com/repos/Gavri-dev/kAIhoot/releases/latest';
+  const REL_DL = 'https://github.com/Gavri-dev/kAIhoot/releases/latest/download/kAIhoot-mobile.user.js';
+  // Tiny version compare (mirror of core isUpdateAvailable; the panel is outside the engine module).
+  const verNewer = (cur, lat) => {
+    if (!String(lat || '').trim()) return false;
+    const p = v => String(v || '').trim().replace(/^v/i, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+    const c = p(cur), l = p(lat);
+    for (let i = 0; i < Math.max(c.length, l.length); i++) { const a = c[i] || 0, b = l[i] || 0; if (b !== a) return b > a; }
+    return false;
+  };
+  async function checkUpdates(force) {
+    const upd = $('ka-update'), st = $('ka-updstatus');
+    try {
+      let latest;
+      const cached = await KA.local.get(['updLatest', 'updCheckedAt']);
+      const fresh = cached.updCheckedAt && (Date.now() - cached.updCheckedAt < 6 * 3600 * 1000);
+      if (!force && fresh) {
+        latest = cached.updLatest;
+      } else {
+        if (force && st) st.textContent = 'Checking...';
+        const r = await gmFetch(REL_API, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!r.ok) throw new Error('http');
+        latest = ((await r.json()).tag_name || '').replace(/^v/i, '');
+        await KA.local.set({ updLatest: latest, updCheckedAt: Date.now() });
+      }
+      const newer = verNewer(KA.version, latest);
+      if (upd) {
+        if (newer) { upd.textContent = 'Update available: v' + latest + ' - tap to download'; upd.href = REL_DL; upd.style.display = 'block'; }
+        else upd.style.display = 'none';
+      }
+      if (force && st) st.textContent = newer ? ('v' + latest + ' available') : 'Up to date';
+    } catch (e) { if (force && st) st.textContent = 'Check failed'; }
+  }
+  $('ka-checkupd').addEventListener('click', () => checkUpdates(true));
+  checkUpdates(false);
 
   KA.onUpdate((msg) => {
     if (!msg) return;
