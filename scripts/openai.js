@@ -1,7 +1,7 @@
 // kAIhoot - OpenAI integration
 
 import { applyFastMode, DEFAULT_MODEL, isReasoningModel, normalizeReasoningEffort, resolveModelSettings } from './core/constants.js';
-import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue } from './core/matching.js';
+import { computeTileOrder, extractNumbers, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue } from './core/matching.js';
 import { getApiKey } from './core/storage.js';
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
@@ -11,6 +11,7 @@ const MAX_RETRIES = 2;
 const NEED_IMAGE = 'NEED_IMAGE';
 const VISION_TIMEOUT_MS = 25000;
 const PIN_TIMEOUT_MS = 30000; // pin vision reasons over the whole image — allow longer than the general vision path
+const REASONING_PADS = { none: 0, minimal: 200, low: 500, medium: 1200, high: 2500, xhigh: 4000, max: 6000 };
 
 const STYLE = 'color:#6ee7b7;font-weight:bold';
 const log = (...args) => console.log('%c[OpenAI]', STYLE, ...args);
@@ -245,7 +246,9 @@ Example: 65.0,40.0`;
     ]
   };
   if (visionIsReasoning) {
-    body.max_completion_tokens = 800;
+    const effort = normalizeReasoningEffort(visionModel, 'low');
+    body.max_completion_tokens = 800 + (REASONING_PADS[effort] ?? 500);
+    body.reasoning_effort = effort;
   } else {
     body.max_tokens = 800;
     body.temperature = 0.1;
@@ -415,9 +418,7 @@ async function callOpenAI(apiKey, model, userPrompt, opts = {}) {
 
   if (reasoning) {
     const effort = normalizeReasoningEffort(model, reasoningEffort);
-    const reasoningPads = { none: 0, minimal: 200, low: 500, medium: 1200, high: 2500, xhigh: 4000, max: 6000 };
-    const reasoningPad = reasoningPads[effort] ?? 500;
-    body.max_completion_tokens = maxTokens + reasoningPad;
+    body.max_completion_tokens = maxTokens + (REASONING_PADS[effort] ?? 500);
     body.reasoning_effort = effort;
   } else {
     body.max_tokens = maxTokens;
@@ -447,7 +448,11 @@ async function callVision(apiKey, visionModel, systemPrompt, textPrompt, imageUr
     ]
   };
   if (visionIsReasoning) {
-    body.max_completion_tokens = maxTokens;
+    // Reasoning models spend tokens thinking; pad the budget (like callOpenAI) or
+    // they can use it all up reasoning and return empty content.
+    const effort = normalizeReasoningEffort(visionModel, opts.reasoningEffort || 'low');
+    body.max_completion_tokens = maxTokens + (REASONING_PADS[effort] ?? 500);
+    body.reasoning_effort = effort;
   } else {
     body.max_tokens = maxTokens;
     body.temperature = 0.1;
@@ -552,11 +557,10 @@ async function answerSliderWithVision(title, sliderConfig, imageUrl, apiKey, vis
     prompt, imageUrl, { maxTokens: 300 });
 
   log(`Vision slider raw: "${raw}"`);
-  // Vision models may reason before answering — take the last number
-  const allNumbers = [...raw.matchAll(/-?[\d.]+/g)];
-  if (allNumbers.length === 0) throw new Error(`Could not parse vision slider answer: "${raw}"`);
-  const value = parseFloat(allNumbers[allNumbers.length - 1][0]);
-  if (isNaN(value)) throw new Error(`Could not parse vision slider answer: "${raw}"`);
+  // Vision models may reason before answering — take the last clean number.
+  const nums = extractNumbers(raw);
+  if (nums.length === 0) throw new Error(`Could not parse vision slider answer: "${raw}"`);
+  const value = nums[nums.length - 1];
   const snapped = snapSliderValue(value, sliderConfig);
   log(`Vision slider: ${value} -> snapped ${snapped}`);
   return snapped;

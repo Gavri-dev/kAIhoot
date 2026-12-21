@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTileOrder, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
+import { computeTileOrder, extractNumbers, parseMultiSelectResponse, parsePinCoordinates, parseTileOrder, selectBestChoice, snapSliderValue, validateAnswerSet } from '../scripts/core/matching.js';
 import { normalizeText, fuzzyScore } from '../scripts/core/text.js';
 import { applyFastMode, DEFAULT_MODEL, DEFAULT_VISION_MODEL, isReasoningModel, normalizeReasoningEffort, resolveModelSettings, upgradeModelId } from '../scripts/core/constants.js';
 import { readFileSync } from 'node:fs';
@@ -378,4 +378,20 @@ test('resolveModelSettings normalizes stored model ids on the read path', () => 
   // fastMode coerced to a real boolean.
   assert.equal(resolveModelSettings({ fastMode: 1 }).fastMode, true);
   assert.equal(resolveModelSettings({}).fastMode, false);
+});
+
+// --- Pack B: symbol matching + robust number extraction ---
+
+test('selectBestChoice matches a symbol-only or symbol-bearing choice literally', () => {
+  assert.equal(selectBestChoice('+', ['−', '+', '×']), '+');
+  assert.equal(selectBestChoice('C++', ['C', 'C++', 'C#']), 'C++');
+  assert.equal(selectBestChoice('C#', ['C', 'C++', 'C#']), 'C#');
+});
+
+test('extractNumbers ignores stray dots and thousands separators', () => {
+  assert.deepEqual(extractNumbers('It was 1969. Final.'), [1969]);
+  assert.deepEqual(extractNumbers('about 12,000 people'), [12000]);
+  assert.deepEqual(extractNumbers('between 10 and 20, I pick 15'), [10, 20, 15]);
+  assert.deepEqual(extractNumbers('-3.5 degrees'), [-3.5]);
+  assert.deepEqual(extractNumbers('no numbers here'), []);
 });

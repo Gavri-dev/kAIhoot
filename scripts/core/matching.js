@@ -65,6 +65,15 @@ export function selectBestChoice(rawAnswer, choices) {
     throw new Error(`No choices to match against for answer: "${rawAnswer}"`);
   }
 
+  // Match a literal choice before normalizing, which erases symbol-only answers
+  // ("+", "≥") or symbol-bearing ones ("C++", "C#") that fold to a bare letter.
+  const rawKey = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const wanted = rawKey(rawAnswer);
+  if (wanted) {
+    const literal = choices.find(c => rawKey(c) === wanted);
+    if (literal) return literal;
+  }
+
   const cleaned = normalizeText(rawAnswer);
   if (!cleaned) return choices[0];
 
@@ -196,6 +205,13 @@ export function snapSliderValue(value, sliderConfig = {}) {
   if (Number.isFinite(min)) next = Math.max(min, next);
   if (Number.isFinite(max)) next = Math.min(max, next);
   return Number.isInteger(next) ? next : Number(next.toFixed(6));
+}
+
+// Pull numeric values out of model text: drop thousands separators, ignore stray
+// dots, keep order. Used to parse slider answers that come wrapped in reasoning.
+export function extractNumbers(raw) {
+  const text = String(raw || '').replace(/(?<=\d),(?=\d)/g, '');
+  return (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number).filter(Number.isFinite);
 }
 
 // Strict pass keeps every tile's text (even hyphen/symbol-only tiles); loose pass
