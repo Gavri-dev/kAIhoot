@@ -99,12 +99,11 @@
   .ka-note{font-size:12px;color:#8b93a0;line-height:1.45;margin-top:10px;}
   .ka-update{display:block;margin:0 0 11px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;font-size:13px;font-weight:700;text-decoration:none;}
   .ka-updrow{display:flex;align-items:center;gap:10px;padding:12px 2px 2px;flex-wrap:wrap;}
-  .ka-updbtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cdd3db;font-size:13px;font-weight:600;cursor:pointer;padding:8px 14px;border-radius:999px;touch-action:manipulation;}
+  .ka-updbtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#cdd3db;font-size:13px;font-weight:700;cursor:pointer;padding:9px 16px;border-radius:999px;touch-action:manipulation;transition:color .2s,border-color .2s,background .2s;}
   .ka-updbtn:active{background:rgba(255,255,255,.12);}
-  .ka-updstatus{font-size:13px;font-weight:700;}
-  .ka-updstatus.ok{color:#34d399;}
-  .ka-updstatus.stale{color:#f87171;}
-  .ka-updstatus.checking{color:#8b93a0;font-weight:500;}
+  .ka-updbtn.uptodate{color:#34d399;border-color:rgba(16,185,129,.55);background:rgba(16,185,129,.12);}
+  .ka-updbtn.available{color:#f87171;border-color:rgba(248,113,113,.6);background:rgba(248,113,113,.14);}
+  .ka-updbtn.checking{color:#8b93a0;}
   `;
   const style = document.createElement('style');
   style.textContent = css;
@@ -130,7 +129,6 @@
       <div class="ka-right"><span class="ka-pill" id="ka-status">No key</span><button class="ka-x" id="ka-x" aria-label="Close">&times;</button></div>
     </div>
     <div class="ka-body">
-      <a class="ka-update" id="ka-update" href="#" target="_blank" rel="noopener" style="display:none"></a>
       <div class="ka-live idle" id="ka-live">
         <div class="lab">LIVE</div>
         <div class="q" id="ka-q">Join a game - answers show up here.</div>
@@ -172,7 +170,7 @@
         </div>
       </div>
 
-      <div class="ka-updrow"><button class="ka-updbtn" id="ka-checkupd" type="button">Check for updates</button><span class="ka-updstatus" id="ka-updstatus"></span></div>
+      <div class="ka-updrow"><button class="ka-updbtn" id="ka-checkupd" type="button">Check for updates</button></div>
     </div>
   `;
 
@@ -297,8 +295,14 @@
     for (let i = 0; i < Math.max(c.length, l.length); i++) { const a = c[i] || 0, b = l[i] || 0; if (b !== a) return b > a; }
     return false;
   };
+  let pendingDL = null;
+  const setUpdBtn = (state, text, dl) => {
+    const b = $('ka-checkupd');
+    b.className = 'ka-updbtn' + (state ? ' ' + state : '');
+    b.textContent = text;
+    pendingDL = dl || null;
+  };
   async function checkUpdates(force) {
-    const upd = $('ka-update'), st = $('ka-updstatus');
     try {
       let latest;
       const cached = await KA.local.get(['updLatest', 'updCheckedAt']);
@@ -306,21 +310,17 @@
       if (!force && fresh) {
         latest = cached.updLatest;
       } else {
-        if (force && st) { st.className = 'ka-updstatus checking'; st.textContent = 'Checking...'; }
+        if (force) setUpdBtn('checking', 'Checking...', null);
         const r = await gmFetch(REL_API, { headers: { Accept: 'application/vnd.github+json' } });
         if (!r.ok) throw new Error('http');
         latest = ((await r.json()).tag_name || '').replace(/^v/i, '');
         await KA.local.set({ updLatest: latest, updCheckedAt: Date.now() });
       }
-      const newer = verNewer(KA.version, latest);
-      if (upd) {
-        if (newer) { upd.textContent = 'Update available: v' + latest + ' - tap to download'; upd.href = REL_DL; upd.style.display = 'block'; }
-        else upd.style.display = 'none';
-      }
-      if (force && st) { st.className = 'ka-updstatus ' + (newer ? 'stale' : 'ok'); st.textContent = newer ? ('Update available: v' + latest) : "You're up to date"; }
-    } catch (e) { if (force && st) { st.className = 'ka-updstatus stale'; st.textContent = 'Check failed'; } }
+      if (verNewer(KA.version, latest)) setUpdBtn('available', 'Update to v' + latest, REL_DL);
+      else setUpdBtn('uptodate', "You're up to date", null);
+    } catch (e) { if (force) setUpdBtn('', 'Check failed', null); }
   }
-  $('ka-checkupd').addEventListener('click', () => checkUpdates(true));
+  $('ka-checkupd').addEventListener('click', () => { if (pendingDL) window.open(pendingDL, '_blank'); else checkUpdates(true); });
   checkUpdates(false);
 
   KA.onUpdate((msg) => {

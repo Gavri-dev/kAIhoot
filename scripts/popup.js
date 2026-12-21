@@ -25,10 +25,8 @@ const modelSelect     = document.getElementById('openaiModel');
 const visionSelect    = document.getElementById('openaiVisionModel');
 const saveBtn         = document.getElementById('saveApi');
 const clearBtn        = document.getElementById('clearApi');
-const updateBanner    = document.getElementById('updateBanner');
-const updateText      = document.getElementById('updateText');
 const checkUpdatesBtn = document.getElementById('checkUpdates');
-const updateStatus    = document.getElementById('updateStatus');
+let pendingUpdateUrl = null;
 
 
 const TYPE_LABELS = {
@@ -230,7 +228,10 @@ function wireSettings() {
     setApiStatus('none');
   });
 
-  checkUpdatesBtn?.addEventListener('click', () => checkForUpdates(true));
+  checkUpdatesBtn?.addEventListener('click', () => {
+    if (pendingUpdateUrl) window.open(pendingUpdateUrl, '_blank', 'noopener');
+    else checkForUpdates(true);
+  });
 }
 
 // --- Update checker ---
@@ -240,6 +241,15 @@ const RELEASES_PAGE = 'https://github.com/Gavri-dev/kAIhoot/releases/latest';
 
 // Check GitHub for a newer release. An unpacked extension can't self-replace, so this
 // only notifies and links to the download. The result is cached 6h unless forced.
+// The button itself shows the result: green "up to date", red "Update to vX" that
+// opens the download when clicked.
+function setUpdateBtn(state, text, url) {
+  if (!checkUpdatesBtn) return;
+  checkUpdatesBtn.className = 'github-btn update-btn' + (state ? ' ' + state : '');
+  checkUpdatesBtn.textContent = text;
+  pendingUpdateUrl = url || null;
+}
+
 async function checkForUpdates(force = false) {
   const current = chrome.runtime.getManifest().version;
   let latest, url = RELEASES_PAGE;
@@ -249,7 +259,7 @@ async function checkForUpdates(force = false) {
     if (!force && fresh) {
       latest = cached.updLatest; url = cached.updUrl || RELEASES_PAGE;
     } else {
-      if (force && updateStatus) { updateStatus.className = 'update-status checking'; updateStatus.textContent = 'Checking…'; }
+      if (force) setUpdateBtn('checking', 'Checking…', null);
       const resp = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
@@ -258,19 +268,11 @@ async function checkForUpdates(force = false) {
       await chrome.storage.local.set({ updLatest: latest, updUrl: url, updCheckedAt: Date.now() });
     }
   } catch (_) {
-    if (force && updateStatus) { updateStatus.className = 'update-status stale'; updateStatus.textContent = 'Check failed'; }
+    if (force) setUpdateBtn('', 'Check failed', null);
     return;
   }
-  const outdated = isUpdateAvailable(current, latest);
-  if (updateBanner && updateText) {
-    updateText.textContent = `Update available: v${latest}`;
-    updateBanner.href = url;
-    updateBanner.classList.toggle('hidden', !outdated);
-  }
-  if (force && updateStatus) {
-    updateStatus.className = 'update-status ' + (outdated ? 'stale' : 'ok');
-    updateStatus.textContent = outdated ? `Update available: v${latest}` : "You're up to date";
-  }
+  if (isUpdateAvailable(current, latest)) setUpdateBtn('available', `Update to v${latest}`, url);
+  else setUpdateBtn('uptodate', "You're up to date", null);
 }
 
 // --- Init ---
